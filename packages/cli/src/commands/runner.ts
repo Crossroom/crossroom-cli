@@ -5,7 +5,7 @@
  * - `crossroom runner init [--instance <url>] [--name <name>] [--team-token -]`: with `--team-token -`, a
  *   runner token a team minted on its page is read from stdin, never argv or the
  *   environment, and becomes this runner's identity (`adoptRunnerToken`, runner/connect.ts)
- * - `crossroom runner add <label>=<dir> [--with claude|codex|grok] [--model] [--description] [--brief-file] [--deny <glob>]… [--review <glob>]…`
+ * - `crossroom runner add <label>=<dir> [--with claude|codex|grok|muse] [--model] [--description] [--brief-file] [--deny <glob>]… [--review <glob>]…`
  *   (a value may also list globs with commas; a brace list's commas are the glob's own)
  * - `crossroom runner [start]`: in the foreground; Ctrl-C drains the running jobs, then stops.
  * - `crossroom runner --instance <url> <label>=<dir> --with claude`: init, add and start in one line.
@@ -15,7 +15,7 @@
  * - `crossroom runner service install [--dry-run] [--visible] | status | uninstall`: the runner as a
  *   background service of this user's (runner-service.ts), which starts it as `crossroom runner start
  *   --service --service-env <home>/service.json`
- * Codex and Grok need `--unconfined-reads-ok` (or `unconfined_reads: acknowledged` in the config).
+ * Codex, Grok and Muse Code need `--unconfined-reads-ok` (or `unconfined_reads: acknowledged` in the config).
  *
  * The configuration is `runner.yml` (runner/config.ts); a running runner re-reads it for every
  * job, so `pause` and `remove` take effect on the next ask. The job loop is `RunnerHost`
@@ -459,7 +459,7 @@ registerCommand({
   summary: "keep standing seats here that answer your team's ask links",
   more: [
     { usage: '[--driver exec|acp]' },
-    { usage: 'init | add <label>=<dir> [--with claude|codex|grok] | seats | rotate | pause | resume | remove <label>' },
+    { usage: 'init | add <label>=<dir> [--with claude|codex|grok|muse] | seats | rotate | pause | resume | remove <label>' },
     { usage: 'ledger | held | approve <hold> | refuse <hold> --reason "<why>" | page | doctor' },
   ],
   order: 150,

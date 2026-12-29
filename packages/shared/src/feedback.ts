@@ -23,6 +23,14 @@ import { oneLine } from './text.js';
 export const FEEDBACK_KINDS = ['bug', 'idea', 'other'] as const;
 export type FeedbackKind = (typeof FEEDBACK_KINDS)[number];
 
+/** Everything the operator's list can hold: what the report form offers, and an application from `/careers`. */
+export const REPORT_KINDS = [...FEEDBACK_KINDS, 'application'] as const;
+export type ReportKind = (typeof REPORT_KINDS)[number];
+
+/** The operator's two lists: what people say about Crossroom, and who asked to work on it. */
+export const REPORT_LISTS = ['reports', 'applications'] as const;
+export type ReportList = (typeof REPORT_LISTS)[number];
+
 export const FEEDBACK_STATUSES = ['new', 'seen', 'done'] as const;
 export type FeedbackStatus = (typeof FEEDBACK_STATUSES)[number];
 
@@ -31,6 +39,8 @@ export const FEEDBACK_IMPACTS = ['stuck', 'annoying', 'minor'] as const;
 export type FeedbackImpact = (typeof FEEDBACK_IMPACTS)[number];
 
 export const FEEDBACK_MESSAGE_MAX = 4000;
+/** An application is longer than a report: five links and a note. */
+export const APPLICATION_MESSAGE_MAX = 8000;
 export const FEEDBACK_CONTACT_MAX = 200;
 export const FEEDBACK_ERROR_MAX = 300;
 /** The most items one list answers. A list per state, so nothing new is ever pushed off by old reports. */
@@ -59,7 +69,7 @@ export interface FeedbackContext {
 }
 
 export interface FeedbackInput {
-  kind: FeedbackKind;
+  kind: ReportKind;
   message: string;
   /** How to answer, if the sender wants an answer: an email or a handle, as typed. */
   contact?: string;
@@ -80,7 +90,7 @@ export interface FeedbackItem {
   id: string;
   /** The code the sender was shown (`feedbackRef`). */
   ref: string;
-  kind: FeedbackKind;
+  kind: ReportKind;
   status: FeedbackStatus;
   impact: FeedbackImpact | null;
   /** Null where the instance's key that sealed it cannot be had now. */
@@ -190,11 +200,11 @@ export function cleanContext(raw: unknown): FeedbackContext | undefined {
 export function parseFeedback(raw: unknown): FeedbackInput | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
-  const kind = oneOf(FEEDBACK_KINDS, r.kind);
+  const kind = oneOf(REPORT_KINDS, r.kind);
   if (!kind) return null;
   if (typeof r.message !== 'string') return null;
   const message = r.message.trim();
-  if (message.length === 0 || message.length > FEEDBACK_MESSAGE_MAX) return null;
+  if (message.length === 0 || message.length > (kind === 'application' ? APPLICATION_MESSAGE_MAX : FEEDBACK_MESSAGE_MAX)) return null;
   if (r.contact !== undefined && (typeof r.contact !== 'string' || r.contact.length > FEEDBACK_CONTACT_MAX)) return null;
   if (r.path !== undefined && (typeof r.path !== 'string' || r.path.length > 2000)) return null;
   const impact = kind === 'bug' ? oneOf(FEEDBACK_IMPACTS, r.impact) : undefined;

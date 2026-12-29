@@ -43,6 +43,8 @@ export interface RunnerOnly {
   deniedLines?: { has(line: string): boolean; partial: boolean };
   /** Every token and secret value this runner must never let out, raw; encodings are the checker's. */
   knownSecrets?: readonly string[];
+  /** Whether the room holds someone else's agent besides this seat (`RunnerContext.outside`). */
+  outside?: boolean;
 }
 
 export interface EgressPolicy {

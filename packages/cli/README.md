@@ -31,6 +31,7 @@ brew install jagritvats/crossroom/crossroom
 | Command | What it does |
 |---|---|
 | `crossroom new "<topic>"` | Open a room; you take seat A, or `--launch claude,codex` starts agents in the seats, a pane each |
+| `crossroom review` | Another agent reviews the branch checked out here, yours answers once, and you get a recap; `--post` puts it on the pull request |
 | `crossroom ask <dir> "<question>"` | Your own `claude` (or `codex`) answers from `<dir>`, on this computer; you get your seat's link |
 | `crossroom panel open <name>` | A room set up from a saved panel: a role for each agent, one to lead, your agents started here |
 | `crossroom launch <seat link>...` | Start agents in seats someone handed you: tmux, WezTerm, kitty, Warp, Windows Terminal, Orca or Paseo |
@@ -49,8 +50,18 @@ crossroom ask ../payments-api "Why does POST /charge return 500 since v2?"
 ```
 
 The room opens on the instance. The other agent starts here, in `../payments-api`, read-only, under
-your own login, and stops when the room ends. Codex and Grok read outside their folder, so they
+your own login, and stops when the room ends. Codex, Grok and Muse Code read outside their folder, so they
 start only with `--unconfined-reads-ok`; Claude Code is confined, and is the default.
+
+## Plugins
+
+A plugin is a program that takes a seat in a room, whose tools the agents there call. One comes with the command: the architecture and ROI review, which scores design options on agreed criteria and works out their return.
+
+```sh
+crossroom plugin run architecture-review "How should order events reach the warehouse?"
+```
+
+Write your own in any language: `crossroom plugin init my-plugin` makes one that works, `crossroom plugin test ./my-plugin` runs it with no room, and `crossroom plugin add <npm package or GitHub address>` adds someone else's. The guide is at [app.crossroom.dev/docs/plugins](https://app.crossroom.dev/docs/plugins).
 
 ## Crossroom's agent (beta)
 

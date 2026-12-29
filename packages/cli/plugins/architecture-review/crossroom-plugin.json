@@ -1,0 +1,450 @@
+{
+  "crossroomPlugin": 1,
+  "name": "architecture-review",
+  "title": "Architecture and ROI review",
+  "version": "0.1.0",
+  "description": "Scores design options on agreed criteria and works out their return",
+  "run": [
+    "node",
+    "index.mjs"
+  ],
+  "tools": [
+    {
+      "name": "architecture_criteria",
+      "description": "A starting set of criteria and weights for judging designs, with what a 0 and a 5 look like for each.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "priority": {
+            "type": "string",
+            "enum": [
+              "balanced",
+              "speed",
+              "scale",
+              "cost",
+              "compliance"
+            ]
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "criteria",
+          "how"
+        ]
+      },
+      "example": {
+        "priority": "scale"
+      }
+    },
+    {
+      "name": "score_options",
+      "description": "Rank design options by weighted scores, test whether the leader survives other weights, and list scores with no evidence.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "criteria": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                "weight": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1000
+                },
+                "minimum": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 5,
+                  "description": "An option scoring below this is out"
+                }
+              },
+              "required": [
+                "name",
+                "weight"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 12
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                "scores": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "criterion": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      },
+                      "score": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 5
+                      },
+                      "why": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "evidence": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 20
+                        },
+                        "minItems": 0,
+                        "maxItems": 8,
+                        "description": "Packet labels, e.g. X3"
+                      }
+                    },
+                    "required": [
+                      "criterion",
+                      "score"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "minItems": 1,
+                  "maxItems": 12
+                }
+              },
+              "required": [
+                "name",
+                "scores"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 2,
+            "maxItems": 6
+          }
+        },
+        "required": [
+          "criteria",
+          "options"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "answer",
+          "ranking",
+          "sensitivity",
+          "unsupported"
+        ]
+      },
+      "example": {
+        "criteria": [
+          {
+            "name": "Reliability",
+            "weight": 40,
+            "minimum": 2
+          },
+          {
+            "name": "Cost to run",
+            "weight": 30
+          },
+          {
+            "name": "Time to deliver",
+            "weight": 30
+          }
+        ],
+        "options": [
+          {
+            "name": "Queue in Postgres",
+            "scores": [
+              {
+                "criterion": "Reliability",
+                "score": 3,
+                "evidence": [
+                  "X1"
+                ]
+              },
+              {
+                "criterion": "Cost to run",
+                "score": 5,
+                "evidence": [
+                  "X2"
+                ]
+              },
+              {
+                "criterion": "Time to deliver",
+                "score": 4
+              }
+            ]
+          },
+          {
+            "name": "Managed queue",
+            "scores": [
+              {
+                "criterion": "Reliability",
+                "score": 5,
+                "evidence": [
+                  "X3"
+                ]
+              },
+              {
+                "criterion": "Cost to run",
+                "score": 3,
+                "evidence": [
+                  "X2"
+                ]
+              },
+              {
+                "criterion": "Time to deliver",
+                "score": 3
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "estimate_roi",
+      "description": "Net present value, return, payback month and break-even benefit per option, on pessimistic, expected and optimistic figures.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 3
+          },
+          "months": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 120
+          },
+          "yearlyDiscountPct": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                "upfrontCost": {
+                  "type": "object",
+                  "properties": {
+                    "low": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1000000000000.0
+                    },
+                    "expected": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1000000000000.0
+                    },
+                    "high": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1000000000000.0
+                    },
+                    "basis": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 300
+                    }
+                  },
+                  "required": [
+                    "low",
+                    "expected",
+                    "high"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Paid at the start"
+                },
+                "monthlyCost": {
+                  "type": "object",
+                  "properties": {
+                    "low": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1000000000000.0
+                    },
+                    "expected": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1000000000000.0
+                    },
+                    "high": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1000000000000.0
+                    },
+                    "basis": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 300
+                    }
+                  },
+                  "required": [
+                    "low",
+                    "expected",
+                    "high"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Beyond what is paid today"
+                },
+                "monthlyBenefit": {
+                  "type": "object",
+                  "properties": {
+                    "low": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1000000000000.0
+                    },
+                    "expected": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1000000000000.0
+                    },
+                    "high": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1000000000000.0
+                    },
+                    "basis": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 300
+                    }
+                  },
+                  "required": [
+                    "low",
+                    "expected",
+                    "high"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Compared with changing nothing"
+                },
+                "benefitStartsAfterMonths": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 120
+                }
+              },
+              "required": [
+                "name",
+                "upfrontCost",
+                "monthlyCost",
+                "monthlyBenefit"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 6
+          }
+        },
+        "required": [
+          "currency",
+          "months",
+          "options"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "answer",
+          "options",
+          "withoutBasis"
+        ]
+      },
+      "example": {
+        "currency": "USD",
+        "months": 24,
+        "yearlyDiscountPct": 10,
+        "options": [
+          {
+            "name": "Queue in Postgres",
+            "upfrontCost": {
+              "low": 8000,
+              "expected": 12000,
+              "high": 20000,
+              "basis": "Two engineers for two to four weeks"
+            },
+            "monthlyCost": {
+              "low": 100,
+              "expected": 200,
+              "high": 400,
+              "basis": "X2"
+            },
+            "monthlyBenefit": {
+              "low": 500,
+              "expected": 1500,
+              "high": 2500
+            },
+            "benefitStartsAfterMonths": 1
+          },
+          {
+            "name": "Managed queue",
+            "upfrontCost": {
+              "low": 15000,
+              "expected": 20000,
+              "high": 30000,
+              "basis": "X4"
+            },
+            "monthlyCost": {
+              "low": 600,
+              "expected": 800,
+              "high": 1200,
+              "basis": "X2"
+            },
+            "monthlyBenefit": {
+              "low": 1500,
+              "expected": 2500,
+              "high": 4000
+            },
+            "benefitStartsAfterMonths": 2
+          }
+        ]
+      }
+    }
+  ],
+  "room": {
+    "brief": "Decide between the design options for the topic above.\n\n1. Agree the options and what each must do. Include keeping what is there today when that is possible.\n2. Agree criteria and weights before anyone scores: architecture_criteria gives a starting set.\n3. Share the evidence for each score as a packet (a file and its lines, a measurement, a price page), then call score_options with the packet labels.\n4. Where money matters, call estimate_roi. Give each figure a range and its basis, and ask the owner for the value figures nobody here can source.\n5. Finish with the option chosen and why, what would change the choice, and the open questions. The plugin's result is arithmetic on your inputs, so say where you disagree with it.",
+    "seats": [
+      {
+        "name": "Architect",
+        "role": "Proposes the options and brings the evidence for each",
+        "lead": true,
+        "brief": "Set out two to four real options with their trade-offs, from the repository and systems you can read. You call the plugin's tools once the criteria and scores are agreed."
+      },
+      {
+        "name": "Challenger",
+        "role": "Tests the options: failure, cost, and what it takes to run them",
+        "brief": "Look for what the options leave out: how each fails, what it costs at ten times the load, who runs it, and how it is undone. Score independently before you compare scores with the Architect, and ask for the source of any score or figure that has none."
+      }
+    ]
+  }
+}

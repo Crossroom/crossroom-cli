@@ -142,7 +142,7 @@ export const UNLISTED_FLAGS: readonly string[] = [
   // Every command: an error no command expected prints its stack (cli.ts `unexpectedError`), which its one line names.
   'debug',
   // Flags of commands whose help line has no room for them.
-  'api', 'cancel-move', 'data', 'description', 'github', 'issues', 'link', 'minutes', 'move', 'since', 'team-token',
+  'api', 'cancel-move', 'data', 'description', 'github', 'issues', 'link', 'move', 'since', 'team-token',
   // Older names: `panel open --server`, from before every command took `--instance`, and `--relay`,
   // which every command that names an instance still takes.
   'server', 'relay',
@@ -198,7 +198,7 @@ export const HELP_TOPICS = [
   { id: 'lanes', title: 'Lanes: items for another repository, worked on its next pass' },
   { id: 'computer', title: 'Your own agents and this computer' },
   { id: 'workspace', title: 'Your account and workspace' },
-  { id: 'plugin', title: 'Seats this computer holds (the plugins run most of these)' },
+  { id: 'session', title: 'Seats this computer holds (the plugins run most of these)' },
 ] as const;
 export type HelpTopic = (typeof HELP_TOPICS)[number]['id'];
 

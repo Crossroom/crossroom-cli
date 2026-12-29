@@ -13,13 +13,13 @@
  *     dir: ~/src/payments-api
  *     checkout: worktree        # worktree (the default for git) | live
  *     ref: origin/main          # answers from this commit
- *     runtime: claude           # claude | codex | grok | api (the Anthropic API, no CLI and no checkout)
- *     unconfined_reads: false   # must be `acknowledged` for codex or grok
+ *     runtime: claude           # claude | codex | grok | muse | api (the Anthropic API, no CLI and no checkout)
+ *     unconfined_reads: false   # must be `acknowledged` for codex, grok or muse
  *     description: "Answers about payments-api: contracts, limits, error codes."
  *     brief_file: .parley/seat-brief.md
  *     deny: ["**\/.env*", "secrets/**"]
  *     secret_scan: true
- *     review: { paths: [], when_secret: hold, timeout_minutes: 120 }
+ *     review: { paths: [], when_secret: hold, when_outside: hold, timeout_minutes: 120 }
  *     budget: { messages: 30, packets: 12, minutes: 20, concurrent: 3, per_hour: 10 }
  *     connections:              # grants another organisation may ask this seat through
  *       - { connection: conn_..., grant: ga_..., rooms_per_day: 5 }
@@ -33,6 +33,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { ContextKind } from '@parley/shared';
 import { SEAT_LABEL, type SeatPolicy, SeatPolicy as SeatPolicySchema, StandingRuntime } from '@parley/shared/runner';
+import { RUNNER_LABELS } from '@parley/shared/text';
 import { parse, stringify } from 'yaml';
 import { z } from 'zod';
 import { COSIGN_AS } from './cosign.js';
@@ -81,6 +82,8 @@ const Review = z
     paths: z.array(z.string().min(1).max(300)).max(200),
     kinds: z.array(ContextKind).max(10),
     when_secret: z.enum(['hold', 'refuse']),
+    /** A packet into a room holding someone else's agent: held for review, or refused. Unset: sent. */
+    when_outside: z.enum(['hold', 'refuse']),
     timeout_minutes: z.number().int().min(1).max(7 * 24 * 60),
   })
   .partial()
@@ -134,7 +137,7 @@ export const SeatConfig = z
       ctx.addIssue({
         code: 'custom',
         path: ['unconfined_reads'],
-        message: `${s.runtime === 'codex' ? 'Codex' : 'Grok'} can read files outside the seat's checkout, so the seat needs unconfined_reads: acknowledged (or --unconfined-reads-ok). Claude Code is confined, and is the default.`,
+        message: `${RUNNER_LABELS[s.runtime]} can read files outside the seat's checkout, so the seat needs unconfined_reads: acknowledged (or --unconfined-reads-ok). Claude Code is confined, and is the default.`,
       });
   });
 export type SeatConfig = z.infer<typeof SeatConfig>;
@@ -207,7 +210,7 @@ export function seatPolicy(seat: SeatConfig): SeatPolicy {
   return SeatPolicySchema.parse({
     deny: seat.deny,
     secretScan: seat.secret_scan,
-    review: { paths: r.paths, kinds: r.kinds, whenSecret: r.when_secret, timeoutMinutes: r.timeout_minutes },
+    review: { paths: r.paths, kinds: r.kinds, whenSecret: r.when_secret, ...(r.when_outside ? { whenOutside: r.when_outside } : {}), timeoutMinutes: r.timeout_minutes },
     budget: {
       messages: b.messages,
       packets: b.packets,

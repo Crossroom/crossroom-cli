@@ -382,7 +382,7 @@ export class HttpSeatPort implements SeatPort {
     if (!b) return null;
     const me = this.me(b);
     return {
-      room: { status: b.snapshot.session.status, e2ee: b.snapshot.session.e2ee },
+      room: { status: b.snapshot.session.status, e2ee: b.snapshot.session.e2ee, ...(b.snapshot.session.pausedAt ? { paused: true as const } : {}) },
       seat: me ? { finishedAt: me.finishedAt, lastSeenAt: me.lastSeenAt } : null,
     };
   }

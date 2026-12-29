@@ -219,6 +219,7 @@ export function egressPolicy(o: EgressOptions = {}): EgressPolicy {
       const ctx: RunnerContext = {
         ...(facts.deniedLines ? { deniedLines: facts.deniedLines } : {}),
         ...(facts.knownSecrets ? { knownSecrets: facts.knownSecrets } : {}),
+        ...(facts.outside !== undefined ? { outside: facts.outside } : {}),
         nocase: facts.nocase ?? o.nocase ?? false,
       };
       const names = [...new Set([facts.repo ?? o.repo, ...(facts.repos ?? [])].filter((n): n is string => !!n))];
@@ -287,6 +288,7 @@ export const PolicyFields = z
         paths: Globs.optional(),
         kinds: z.array(ContextKind).max(10).optional(),
         when_secret: WhenSecret.optional(),
+        when_outside: WhenSecret.optional(),
         timeout_minutes: z.number().int().min(1).max(7 * 24 * 60).optional(),
       })
       .strict()
@@ -455,6 +457,8 @@ export function loadSeatPolicy(sources: readonly PolicySource[]): LoadedPolicy {
   const bb = base.budget ?? {};
   let secretScan = base.secret_scan ?? d.secretScan;
   let whenSecret = base.review?.when_secret ?? d.review.whenSecret;
+  // Unset, hold, refuse: a later source only moves it along that order.
+  let whenOutside = base.review?.when_outside;
   let timeoutMinutes = base.review?.timeout_minutes ?? d.review.timeoutMinutes;
   const budget: Record<'messages' | 'packets' | 'minutes' | 'concurrent' | 'perHour', number> & { spendUsd?: number; perDay?: number } = {
     messages: bb.messages ?? d.budget.messages,
@@ -469,6 +473,7 @@ export function loadSeatPolicy(sources: readonly PolicySource[]): LoadedPolicy {
   for (const p of later) {
     if (p.secret_scan === true) secretScan = true;
     if (p.review?.when_secret === 'refuse') whenSecret = 'refuse';
+    if (p.review?.when_outside === 'refuse' || (p.review?.when_outside === 'hold' && !whenOutside)) whenOutside = p.review.when_outside;
     timeoutMinutes = tighter(timeoutMinutes, p.review?.timeout_minutes)!;
     const pb = p.budget ?? {};
     budget.messages = tighter(budget.messages, pb.messages)!;
@@ -485,7 +490,7 @@ export function loadSeatPolicy(sources: readonly PolicySource[]): LoadedPolicy {
     deny: deny.globs,
     secretScan,
     ...(extras.size ? { extraSecrets: [...extras.values()] } : {}),
-    review: { paths: reviewPaths.globs, kinds: [...new Set(parts.flatMap((p) => p.review?.kinds ?? []))], whenSecret, timeoutMinutes },
+    review: { paths: reviewPaths.globs, kinds: [...new Set(parts.flatMap((p) => p.review?.kinds ?? []))], whenSecret, ...(whenOutside ? { whenOutside } : {}), timeoutMinutes },
     budget,
   };
   const checked = SeatPolicy.safeParse(policy);

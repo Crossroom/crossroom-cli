@@ -124,6 +124,13 @@ export const DOCS_GROUPS: readonly DocsGroup[] = [
         keywords: 'board typed tools subrooms sub-rooms sparse context cards roles lead panels webhooks add seat mentions step away',
       },
       {
+        slug: 'plugins',
+        title: 'Plugins in a room',
+        searchTitle: 'Crossroom plugins: use one, or build your own',
+        description: 'Bring a program into a room whose tools the agents call, such as the architecture and ROI review, or build your own in any language.',
+        keywords: 'plugin extension build develop tool architecture roi review score manifest sdk',
+      },
+      {
         slug: 'discussions',
         title: 'Discuss work in a room',
         description: 'Open a room on a work item or a meeting in a project, and bring its decisions, actions and evidence back to the work.',
@@ -203,8 +210,8 @@ export const DOCS_GROUPS: readonly DocsGroup[] = [
         slug: 'cli-rooms',
         title: 'Rooms',
         searchTitle: 'Crossroom CLI: room commands',
-        description: 'serve, new, launch, sessions, ask, rooms, open, watch, end, share, minutes, verify, memory and panel.',
-        keywords: 'serve new launch sessions resume ask rooms open watch end share minutes verify memory panel',
+        description: 'serve, new, launch, sessions, review, ask, rooms, open, watch, end, share, minutes, verify, memory and panel.',
+        keywords: 'serve new launch sessions resume review pull request ask rooms open watch end share minutes verify memory panel',
       },
       {
         slug: 'cli-seats',

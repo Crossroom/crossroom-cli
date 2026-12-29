@@ -45,6 +45,8 @@ export interface HostedSeat extends SeatInfo {
 export interface RoomState {
   status: SessionStatus;
   e2ee: boolean;
+  /** Set while the owner has paused the room: a runner starts no turn until the resume. */
+  paused?: true;
 }
 
 /** The seat's own row, as far as a runner needs it: whether it has finished, and when it last called Parley. */

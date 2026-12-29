@@ -18,7 +18,7 @@
  *    runner's own credentials, and the values of this process's secret-looking variables, as they
  *    stand at each call: a seat or ask token the runner takes later is refused too.
  * 4. `Hosted` (runners/hosted.ts) drives the CLI through an `HttpSeatPort`. Claude Code is the
- *    default and the one runtime whose reads are confined; Codex and Grok need the seat's
+ *    default and the one runtime whose reads are confined; the others need the seat's
  *    `unconfined_reads: acknowledged`, and their environment has every secret-looking variable
  *    blanked (their shells can print it).
  * 5. 20 s after the room ends (seen on the stream, or by the heartbeat when the stream missed it),
@@ -75,6 +75,7 @@ import { e2eeEgress } from './e2ee-egress.js';
 import { notesBlock, notesOn, noteText, type SeatNotes } from './notes.js';
 import { egressPolicy } from './egress-policy.js';
 import { EgressProxy, type FetchLike, type ForwardedCall, policyGate, type ProxyRoute, relayForwarder } from './proxy.js';
+import { roomHoldsOutside } from './room-outside.js';
 import { type SigningRoute, signingRoute } from './receipts.js';
 import type { StatementSigner } from './signer.js';
 import { hourlyAllowance, type RecheckStore, runRecheckJob } from './recheck.js';
@@ -269,7 +270,7 @@ const sleep = (ms: number, signal: AbortSignal) =>
 
 /**
  * The adapter a standing seat runs with. Claude Code reads its MCP config from the job's file.
- * Codex and Grok, whose shells can print their environment, get every secret-looking variable
+ * The others, whose reads or shells can reach their environment, get every secret-looking variable
  * blanked: `childEnv` copies this process's environment and the adapter's values go on top.
  * A seat's private brief goes in the system note, never in a file in its checkout, and after it
  * the seat's notes from earlier calls, already fenced (runner/notes.ts `notesBlock`), when the job
@@ -638,6 +639,7 @@ export class RunnerHost {
         policy,
         egress: this.egress,
         runner: () => ({ knownSecrets: this.knownSecrets(job), repos, ...(deniedLines ? { deniedLines } : {}) }),
+        outside: () => roomHoldsOutside({ relay: this.o.relay, seatToken: job.seatToken, fetch: this.o.fetch }),
         onDecision: (call, verdict) => this.o.onDecision?.(job.id, call, verdict),
         onForwarded: (outboundId, result) => this.o.onForwarded?.(job.id, outboundId, result),
         // A `finish` the relay accepted is the seat's note on this call, kept for its next one.
@@ -851,6 +853,7 @@ export class RunnerHost {
         policy,
         egress: this.egress,
         runner: () => ({ knownSecrets: this.knownSecrets(job), repos }),
+        outside: () => roomHoldsOutside({ relay: this.o.relay, seatToken: job.seatToken, fetch: this.o.fetch }),
         onDecision: (call, verdict) => this.o.onDecision?.(job.id, call, verdict),
         onForwarded: (outboundId, result) => this.o.onForwarded?.(job.id, outboundId, result),
         notes: () => this.o.notesFor?.(job.id) ?? [],

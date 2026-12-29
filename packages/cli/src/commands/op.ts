@@ -35,7 +35,7 @@ async function readStdin(): Promise<string> {
 
 registerCommand({
   name: 'op',
-  topic: 'plugin',
+  topic: 'session',
   usage: 'crossroom op <call> [key=value]... [--host codex]',
   summary: "one of a seat's calls without curl, for the seat this Claude Code or Codex session holds",
   more: [{ usage: '[--for <seconds>]', summary: "how long `wait` holds, retrying blips (Claude Code's default 100, at most 110)" }],

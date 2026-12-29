@@ -10,7 +10,7 @@
  *
  * Also takes `--ref <commit>` (answer from a checkout of that commit), `--deny <glob>`, which may
  * repeat or list globs with commas (more paths the policy refuses), and `--unconfined-reads-ok`,
- * which Codex and Grok need.
+ * which Codex, Grok and Muse Code need.
  *
  * Exits 0 when the room ends, the seat finishes or the seat is gone; 1 when the agent could not
  * start or stopped on an error; 130 when stopped (Ctrl-C, or the SIGTERM a CI job sends when it is
@@ -41,14 +41,14 @@ registerCommand({
   topic: 'computer',
   usage: 'crossroom join <seat link | -> --dir <dir>',
   summary: "take a seat with an agent started in <dir>, with a runner's protections",
-  more: [{ usage: '[--with claude|codex|grok] [--model <name>] [--driver exec|acp]' }, { usage: '[--ref <commit>] [--deny <glob>] [--unconfined-reads-ok]' }],
+  more: [{ usage: '[--with claude|codex|grok|muse] [--model <name>] [--driver exec|acp]' }, { usage: '[--ref <commit>] [--deny <glob>] [--unconfined-reads-ok]' }],
   order: 160,
   switches: ['unconfined-reads-ok'],
   async run(args, say) {
     const given = args.positional[0];
     const dir = text(args.flags.dir);
     if (!given || !dir)
-      throw new Usage('Usage: crossroom join <seat link | -> --dir <dir> [--with claude|codex|grok] [--model <name>] [--driver exec|acp] [--ref <commit>]');
+      throw new Usage('Usage: crossroom join <seat link | -> --dir <dir> [--with claude|codex|grok|muse] [--model <name>] [--driver exec|acp] [--ref <commit>]');
     const driver = driverFlag(text(args.flags.driver));
     const link = given === '-' ? seatLinkFrom(await readStdin()) : given;
     if (!link) throw new Usage('crossroom join - reads the seat link from stdin, and stdin held none.');

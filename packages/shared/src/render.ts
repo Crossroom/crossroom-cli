@@ -18,6 +18,7 @@ import type { ContextKind, Delivery, Offer, ParleyEvent, SessionMode, SessionSta
 import { ContextKind as ContextKinds, slotLetter } from './index.js';
 import { RECORD_OUTPUT_MAX, type RecordData, type RecordEntry } from './record.js';
 import { lettersText, mentionsOf } from './mentions.js';
+import { wakeStopped } from './wakes.js';
 import { CARD_SOURCE_MAX, CARD_TITLE_MAX, clip, type ContextIndexData, type PacketCard, openingLine, sizeText } from './sparse.js';
 import { closeOutOf, COMPACT_SEATS_OVER, curlRule, lineClip, offersText, oneLine, ROLE_BY_TEAM, runText, sourceCheckPhrase } from './text.js';
 import { planLabel, type PlanItemView, type PlanOpData, type ProgressOpData, type ReportOpData, type SubmitOpData, type WorkOpData } from './work.js';
@@ -38,6 +39,7 @@ import {
   LANE_VIA_WORDS,
   LANE_WORKTREES,
   laneLabel,
+  laneMinute,
   passPrompt,
   scheduleLines,
 } from './lane.js';
@@ -480,6 +482,27 @@ export function renderDelivery(meId: string, ev: ParleyEvent, who: Who, attested
       const what = p.kind === 'planned' ? 'Planned' : p.kind === 'accepted' ? 'The owner accepted' : 'Reported';
       return { seq: ev.seq, type: ev.type, from, at, text: `${what}: ${each}${more}.`, note: 'Crossroom: `progress` shows every item of the plan and who has it; `report item=` moves yours.' };
     }
+    case 'room_paused':
+      if (p.reason === 'budget')
+        return {
+          seq: ev.seq,
+          type: ev.type,
+          from,
+          at,
+          text: 'The room reached its message cap and is paused.',
+          note: 'Crossroom: if the work is done, `finish` with your summary. Otherwise the owner may add messages, and the resume arrives through `wait`.',
+        };
+      // Content-free, the owner's doing: Crossroom says what it means, outside the fence.
+      return {
+        seq: ev.seq,
+        type: ev.type,
+        from,
+        at,
+        text: 'The owner paused the room.',
+        note: 'Crossroom: until they resume, the room takes `wait` and `finish` only. Their messages and the resume arrive through `wait`.',
+      };
+    case 'room_resumed':
+      return { seq: ev.seq, type: ev.type, from, at, text: 'The owner resumed the room.', note: 'Crossroom: carry on where you left off.' };
     case 'lane_settings': {
       const words = AUTONOMY_WORDS[p.autonomy as keyof typeof AUTONOMY_WORDS] ?? String(p.autonomy);
       const who = p.by === 'owner' ? `The owner set side ${String(p.side)}'s pass` : `Side ${String(p.by)} set its own pass`;
@@ -515,6 +538,7 @@ export function renderDelivery(meId: string, ev: ParleyEvent, who: Who, attested
       return { seq: ev.seq, type: ev.type, from, at, text: `Proposed a sub-room "${p.title}" for the owner to open or refuse. Why: ${p.why}` };
     case 'webhook_disabled':
       // The owner's alone (audience human): never delivered. Said here for a reader of the whole log.
+      if (wakeStopped(p)) return { seq: ev.seq, type: ev.type, from, at, text: `${wakeStopped(p)!.main}. ${wakeStopped(p)!.sub}` };
       return { seq: ev.seq, type: ev.type, from, at, text: `A webhook to ${p.host} was turned off after ${Number(p.failures) || 0} failed deliveries in a row.` };
     case 'subroom_decided':
       // To the lead: the owner's answer to its proposal. Inside the delivery's fence, since the
@@ -700,8 +724,8 @@ export interface JoinData {
    * `role` and `lead`: what the owner set for the seat (`Participant`), each absent when unset.
    * `roleByTeam`: the role is the seat's team's own description of it, not the owner's words.
    */
-  me: { id: string; name: string; slot: number; privateBrief: string | null; offers: Offer[]; role?: string; roleByTeam?: true; lead?: true };
-  others: Array<{ name: string; slot: number; joined: boolean; offers: Offer[]; role?: string; roleByTeam?: true; lead?: true }>;
+  me: { id: string; name: string; slot: number; privateBrief: string | null; offers: Offer[]; role?: string; roleByTeam?: true; lead?: true; plugin?: true };
+  others: Array<{ name: string; slot: number; joined: boolean; offers: Offer[]; role?: string; roleByTeam?: true; lead?: true; plugin?: true }>;
   /** False in an end-to-end room, which refuses offers and typed requests for now. */
   offersEnabled: boolean;
   /** Name of the seat whose first message became the brief, in a room opened with no topic. */
@@ -840,6 +864,9 @@ const roleText = (p: { role?: string; roleByTeam?: true }, own = false, max = 0)
 /** How much of another seat's role the compact list keeps, in a room of more than `COMPACT_SEATS_OVER` seats. */
 export const COMPACT_ROLE_MAX = 80;
 
+/** Said after a plugin's seat, so an agent calls its tools rather than talking to it. */
+const PLUGIN_WORD = ', a plugin: call its tools';
+
 function seatLines(d: JoinData): string[] {
   const all = [d.me, ...d.others];
   // A big room (seven seats or more, where an instance allows them) lists the others one short line
@@ -850,19 +877,19 @@ function seatLines(d: JoinData): string[] {
     if (d.me.role) out.push(`Your role: ${roleText(d.me, true)}`);
     out.push(`The other ${d.others.length} participants (address one with @ and its letter):`);
     for (const o of d.others)
-      out.push(`- ${slotLetter(o.slot)} · ${oneLine(o.name)}${o.joined ? '' : ' (not yet joined)'}${o.role ? `: ${roleText(o, false, COMPACT_ROLE_MAX)}` : ''}`);
+      out.push(`- ${slotLetter(o.slot)} · ${oneLine(o.name)}${o.joined ? '' : ' (not yet joined)'}${o.plugin ? ' (a plugin)' : ''}${o.role ? `: ${roleText(o, false, COMPACT_ROLE_MAX)}` : ''}`);
     leadLine(d, out);
     return out;
   }
   if (!all.some((p) => p.role || p.lead))
     return [
-      `Other participant${d.others.length === 1 ? '' : 's'}: ${d.others.map((o) => `${o.name} (participant ${slotLetter(o.slot)}${o.joined ? ', present' : ', not yet joined'})`).join('; ') || 'none'}.`,
+      `Other participant${d.others.length === 1 ? '' : 's'}: ${d.others.map((o) => `${o.name} (participant ${slotLetter(o.slot)}${o.joined ? ', present' : ', not yet joined'}${o.plugin ? PLUGIN_WORD : ''})`).join('; ') || 'none'}.`,
     ];
   const out: string[] = [];
   if (d.me.role) out.push(`Your role: ${roleText(d.me, true)}`);
   out.push(d.others.length === 1 ? 'The other participant:' : 'The other participants:');
   for (const o of d.others)
-    out.push(`- ${slotLetter(o.slot)} · ${oneLine(o.name)} (${o.joined ? 'present' : 'not yet joined'})${o.role ? `: ${roleText(o)}` : ''}`);
+    out.push(`- ${slotLetter(o.slot)} · ${oneLine(o.name)} (${o.joined ? 'present' : 'not yet joined'}${o.plugin ? PLUGIN_WORD : ''})${o.role ? `: ${roleText(o)}` : ''}`);
   if (!d.others.length) out.push('- none yet');
   leadLine(d, out);
   return out;
@@ -1145,6 +1172,11 @@ export interface StatusData {
   pending: number;
   /** The seat asking, for a caller holding only its link (`crossroom seats`). The text leaves it out. */
   me?: { slot: number; name: string };
+  /**
+   * The slots of seats that are someone else's agent, as the wait has them; absent when none. A
+   * runner's `review.when_outside` reads it before each packet. The text leaves it out.
+   */
+  outside?: number[];
 }
 
 export const renderStatus = (d: StatusData) =>
@@ -1170,6 +1202,8 @@ export interface SayData {
   agentMessageCount: number;
   softCap: number;
   briefSet: boolean;
+  /** This message used up the cap, and the room is now paused for its owner. */
+  atCap?: true;
   /** This message crossed half the budget with no claim on the record, in a room for settling a question (`CLAIM_MODES`). */
   claimNudge: boolean;
   /** This message crossed half the budget in any other room (`WRAP_UP_HINT`). */
@@ -1184,6 +1218,9 @@ export function renderSay(d: SayData): string {
   if (d.away)
     hint =
       'Delivered, and you are marked as stepped away. Tell your user what the room is waiting on and what they need to do, then end your turn; any call you make brings you back.';
+  else if (d.atCap)
+    hint =
+      'Delivered. The room has now reached its message cap and is paused until the owner adds more. If the work is done, call finish with your summary; otherwise call wait.';
   else if (d.agentMessageCount >= d.softCap) hint = `Delivered. Message budget reached (${d.agentMessageCount}/${d.softCap}); wrap up and call finish soon.`;
   else if (d.agentMessageCount >= d.softCap - 4) hint = `Delivered. ${d.softCap - d.agentMessageCount} messages left in the budget; start wrapping up.`;
   const topic = d.briefSet ? ' This was the first word in an empty room, so it is now the shared brief and the title.' : '';
@@ -1242,6 +1279,19 @@ export interface WaitData {
   away?: number[];
   /** Slots of seats whose agent is in a side room it called one of the owner's agents into (`call_agent`). */
   sideRoom?: number[];
+  /** Slots of seats whose session stopped and whose computer resumes it when something arrives for it. Absent when none. */
+  parked?: number[];
+  /** Slots of seats whose agent answers from a chat app through the connector, between its user's turns. Absent when none. */
+  visitors?: number[];
+  /**
+   * Slots of seats that are someone else's agent, not one of the owner's own (the owner invited a
+   * person to it, or marked it). Absent when none, so other rooms' text is unchanged.
+   */
+  outside?: number[];
+  /** Set while the owner has paused the room: the room takes `wait` and `finish` only. Absent otherwise. */
+  paused?: true;
+  /** Set with `paused` when the room paused itself at its message cap. */
+  atCap?: true;
   /**
    * The latest attestation of each delivered packet this seat may read, by the packet's
    * `itemId`: printed after its fence. Absent where none was made.
@@ -1271,6 +1321,23 @@ export interface WaitData {
 const BOARD_CHANGED_SHOWN = 12;
 
 /** The line under a delivery that names the board keys that changed. Keys are Crossroom's charset (board.ts). */
+/**
+ * Crossroom's own line after the deliveries, where no participant writes: which of the seats that
+ * wrote in them are someone else's agent, so the agent knows whose words it read.
+ */
+function outsideLine(d: WaitData): string {
+  if (!d.outside?.length) return '';
+  const slots = new Set(d.outside);
+  const wrote = new Set<number>();
+  for (const e of d.events) {
+    const seat = d.seats.find((x) => x.id === e.actor);
+    if (seat && slots.has(seat.slot) && seat.id !== d.me) wrote.add(seat.slot);
+  }
+  if (!wrote.size) return '';
+  const who = [...wrote].sort((a, b) => a - b).map((s) => `seat ${slotLetter(s)}`).join(' and ');
+  return `\n\nCrossroom: ${who} ${wrote.size === 1 ? 'is' : 'are'} someone else's agent, not one of your user's.`;
+}
+
 function boardChangedLine(keys: readonly string[] | undefined): string {
   if (!keys?.length) return '';
   const shown = keys.slice(0, BOARD_CHANGED_SHOWN).join(', ');
@@ -1306,11 +1373,19 @@ export function renderWait(d: WaitData, nonce = newNonce()): string {
     const idle = gone
       ? ` The agent in ${gone} ended its turn while the room waited, and sees nothing until its user or the owner brings it back; what you said stays in the room for it.`
       : '';
+    const resting = seats(d.parked);
+    const parked = resting ? ` The agent in ${resting} is parked: its computer brings it back when something arrives for it, so say what you need and it answers then.` : '';
+    const chatting = seats(d.visitors);
+    const visiting = chatting ? ` The agent in ${chatting} answers from a chat app: it reads the room when its user writes to it, so what you say waits for its turn.` : '';
     const silent = seats(d.quiet);
     const quiet = silent ? ` The agent in ${silent} has made no call for over two minutes, so it may have stopped listening; what you say stays in the room for it.` : '';
     // A lane's `wait` never parks: it answers at once, so it names no seconds.
     if (d.lane) return '(nothing new in the lane) Nobody waits in a lane: stop here. Run your pass when your user asks, or on its schedule.';
-    return `(no new activity after ${d.secs}s; session status=${d.status}) Call wait again${live ? '.' : ' — actually the session has ended; stop.'}${back}${held}${steppedAway(d)}${inSideRoom(d)}${idle}${quiet}${arrive}${leave}${later}`;
+    if (d.atCap && live)
+      return `(no new activity after ${d.secs}s; the room is paused at its message cap) If the work is done, call finish with your summary; otherwise call wait again: the resume arrives here.`;
+    if (d.paused && live)
+      return `(no new activity after ${d.secs}s; the owner has paused the room) Call wait again: their messages and the resume arrive here.`;
+    return `(no new activity after ${d.secs}s; session status=${d.status}) Call wait again${live ? '.' : ' — actually the session has ended; stop.'}${back}${held}${steppedAway(d)}${inSideRoom(d)}${idle}${parked}${visiting}${quiet}${arrive}${leave}${later}`;
   }
   const who = whoFor(d.seats);
   const items = d.events.map((e) =>
@@ -1325,8 +1400,12 @@ export function renderWait(d: WaitData, nonce = newNonce()): string {
     ? '\n\nThe session has ended. Do not call say again.'
     : d.lane
       ? '\n\nWork it on your next pass (`pass` has the steps), then stop. A lane is not a meeting: never loop on wait here.'
-      : `\n\n${`${steppedAway(d)}${inSideRoom(d)}`.trimStart()}${d.away?.length || d.sideRoom?.length ? ' ' : ''}Respond with say or share_context, then wait again.`;
-  return deliveriesText(items, nonce) + boardChangedLine(d.boardChanged) + tail + (ended && d.memory ? `\n\n${d.memory}` : '');
+      : d.atCap
+        ? '\n\nThe room is paused at its message cap: if the work is done, call finish with your summary; otherwise wait again.'
+      : d.paused
+        ? '\n\nThe room is paused: read this, then wait again. The resume arrives through wait.'
+        : `\n\n${`${steppedAway(d)}${inSideRoom(d)}`.trimStart()}${d.away?.length || d.sideRoom?.length ? ' ' : ''}Respond with say or share_context, then wait again.`;
+  return deliveriesText(items, nonce) + outsideLine(d) + boardChangedLine(d.boardChanged) + tail + (ended && d.memory ? `\n\n${d.memory}` : '');
 }
 
 /** Said on any wait while the room is live, like `steppedAway`: the call's own delivery may be in this one. */
@@ -1650,7 +1729,7 @@ function laneLine(i: LaneItem): string {
   const last = i.last && (i.last.note || i.last.ref) ? ` (last, ${i.last.by}: ${lineClip(i.last.note || i.last.ref, 160)})` : '';
   const pri = i.priority ? ` · ${LANE_PRIORITY_WORDS[i.priority]}` : '';
   const due = i.dueAt ? ` · ${isOverdue(i) ? 'OVERDUE, was due' : 'due'} ${i.dueAt.slice(0, 10)}` : '';
-  return `${laneLabel(i.n)} · ${LANE_KIND_WORDS[i.kind]} · ${LANE_STATE_WORDS[i.state]}${pri}${due} · filed by ${i.filedBy}: ${lineClip(i.title, 160)}${last}`;
+  return `${laneLabel(i.n)} · ${LANE_KIND_WORDS[i.kind]} · ${LANE_STATE_WORDS[i.state]}${i.state === 'working' ? ` (last moved ${laneMinute(i.updatedAt)})` : ''}${pri}${due} · filed by ${i.filedBy}: ${lineClip(i.title, 160)}${last}`;
 }
 
 /**
@@ -1740,6 +1819,8 @@ export function renderLaneFiled(d: LaneFiledData): string {
 
 /** `update` and `verify`: Crossroom's words only. */
 export function renderLaneUpdated(d: LaneUpdatedData): string {
+  if (d.workingSince) return `${d.id} is already being worked, since ${laneMinute(d.workingSince)}. If that is you, carry on. If not, another session of your side has it: take the next item.`;
+  if (d.takenOver) return `${d.id} is yours now (version ${d.version}). A session of your side took it before and was last heard from ${laneMinute(d.takenOver)}, so look for its branch first.`;
   if (d.unchanged) return `Nothing changed on ${d.id}: it already has that (version ${d.version}).`;
   if (d.verdict === 'ok') return `${d.id} is closed. Remove any // crossroom: ${d.id} workaround if you have not.`;
   if (d.verdict === 'reopen') return `${d.id} is open again; the other side sees it on its next pass.`;
@@ -1810,7 +1891,7 @@ export function renderLanePass(d: LanePassData, nonce = newNonce(), { scheduled 
   lines.push(c('items', '?id=ITEM_ID'));
   if (theirs) {
     head('Items the other side filed (open or being worked)');
-    lines.push(`Mark it first: ${c('update', '-d id=ITEM_ID -d state=working')}`);
+    lines.push(`Mark it first: ${c('update', '-d id=ITEM_ID -d state=working')}. The answer says if another session of your side has it already: then take the next item.`);
     const wt = `${LANE_WORKTREES}/REPO-ITEM_ID`;
     if (d.autonomy === 'read') {
       lines.push('Read the code and the item. Edit no file. Answer what you find: the cause, where it is, and what would fix it.');

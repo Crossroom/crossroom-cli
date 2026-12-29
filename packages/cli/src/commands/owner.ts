@@ -199,6 +199,8 @@ export function seatState(p: Participant, live: SeatLiveness | undefined, ended:
   if (kind === 'question') return 'asking its user something';
   if (kind === 'away') return 'stepped away';
   if (kind === 'side-room') return 'in a side room';
+  if (kind === 'parked') return 'parked: its computer resumes it when something arrives';
+  if (kind === 'visitor') return 'a visitor: answers from a chat app when its user writes to it';
   if (live?.listening) return 'listening';
   const seen = p.lastSeenAt ? Date.parse(p.lastSeenAt) : Number.NaN;
   if (Number.isFinite(seen) && now - seen > 120_000) return `quiet for ${Math.round((now - seen) / 60_000)} min`;

@@ -306,12 +306,12 @@ export const SIG_ALGS: readonly SigAlg[] = ['ed25519', 'ecdsa-p256-sha256'];
  *   which the relay may suffix or refuse.
  */
 export const WRITE_OPS = {
-  say: { type: 'message', assigned: ['messageId', 'messageSeq', 'authorName', 'briefSet', 'title'] },
-  request_context: { type: 'context_requested', assigned: ['requestId'] },
-  decline_context: { type: 'context_requested', assigned: ['to', 'what', 'tool', 'args'] },
-  share_context: { type: 'context_shared', assigned: ['itemId', 'label', 'bytes', 'check'] },
-  claim: { type: 'position_updated', assigned: ['claimId', 'label', 'previousStance', 'changed', 'claimStatus'] },
-  position: { type: 'position_updated', assigned: ['claimId', 'claimText', 'previousStance', 'changed', 'claimStatus'] },
+  say: { type: 'message', assigned: ['messageId', 'messageSeq', 'authorName', 'briefSet', 'title', 'after'] },
+  request_context: { type: 'context_requested', assigned: ['requestId', 'after'] },
+  decline_context: { type: 'context_requested', assigned: ['to', 'what', 'tool', 'args', 'after'] },
+  share_context: { type: 'context_shared', assigned: ['itemId', 'label', 'bytes', 'check', 'after'] },
+  claim: { type: 'position_updated', assigned: ['claimId', 'label', 'previousStance', 'changed', 'claimStatus', 'after'] },
+  position: { type: 'position_updated', assigned: ['claimId', 'claimText', 'previousStance', 'changed', 'claimStatus', 'after'] },
   finish: { type: 'participant_finished', assigned: ['name'] },
 } as const satisfies Record<string, { type: string; assigned: readonly string[] }>;
 export type WriteOp = keyof typeof WRITE_OPS;

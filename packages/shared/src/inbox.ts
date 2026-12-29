@@ -14,13 +14,13 @@
 import { z } from 'zod';
 
 /**
- * The seventeen kinds, each named in `INBOX_REF` by what its `ref` is. The workspace's (behind the
+ * The eighteen kinds, each named in `INBOX_REF` by what its `ref` is. The workspace's (behind the
  * `workspace` flag) are `assignment`, `artifact_review`, `action_due`, `comment_approval`,
  * `room_wants_agent`, `room_closed_out` and `minutes_proposed`. `dead_step` is for a project's lead
  * team: a step of a playbook run whose job ran out of attempts, so the run failed. It resolves on a
  * retry, on a cancel, or after `DEAD_STEP_DAYS`.
  */
-export const InboxKind = z.enum(['owner_question', 'held_packet', 'gate', 'ruling', 'stale_fact', 'waiting_invite', 'seat_attention', 'dead_step', 'assignment', 'artifact_review', 'action_due', 'comment_approval', 'room_wants_agent', 'question_for_team', 'room_closed_out', 'lane_item_filed', 'minutes_proposed']);
+export const InboxKind = z.enum(['owner_question', 'held_packet', 'gate', 'ruling', 'stale_fact', 'waiting_invite', 'seat_attention', 'dead_step', 'assignment', 'artifact_review', 'action_due', 'comment_approval', 'room_wants_agent', 'question_for_team', 'room_closed_out', 'lane_item_filed', 'minutes_proposed', 'room_at_cap']);
 export type InboxKind = z.infer<typeof InboxKind>;
 
 /** Whether an item of a kind blocks a room or a run until someone acts, and so escalates. */
@@ -28,6 +28,8 @@ export const BLOCKING: Readonly<Record<InboxKind, boolean>> = {
   owner_question: true,
   held_packet: true,
   gate: true,
+  // The agents can't go on until the owner adds messages or ends the room.
+  room_at_cap: true,
   ruling: false,
   stale_fact: false,
   waiting_invite: false,
@@ -72,6 +74,7 @@ export const INBOX_REF: Readonly<Record<InboxKind, string>> = {
   room_closed_out: "an ended project room whose seats left actions nobody made work from (the room's id)",
   lane_item_filed: "a lane item one side filed that waits on the other side's person (the item's id)",
   minutes_proposed: "a meeting whose proposed minutes wait for its host to accept or decline them (the meeting's id)",
+  room_at_cap: "a room paused at its message cap (the room's id)",
 };
 
 /** Minutes an item stays unread before an email goes. */

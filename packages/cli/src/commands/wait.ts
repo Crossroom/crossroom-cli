@@ -69,10 +69,10 @@ export interface WaitResult {
 }
 
 /** Thrown when the caller stopped the command. */
-class Stopped extends Error {}
+export class Stopped extends Error {}
 
 /** A ref'd pause that ends early when `signal` aborts. */
-function pause(ms: number, signal?: AbortSignal): Promise<void> {
+export function pause(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
     if (signal?.aborted) return resolve();
     const done = () => {
@@ -109,11 +109,11 @@ export function waitTarget(raw: string): { base: string; origin: string } {
 type Attempt =
   | { kind: 'answer'; body: { ok: true; e2ee?: boolean; data: unknown } & Record<string, unknown> }
   | { kind: 'blip'; why: string }
-  | { kind: 'refused'; status: number; message: string };
+  | { kind: 'refused'; status: number; message: string; code?: string };
 
 const BLIP_STATUS = new Set([502, 503, 504, 520, 521, 522, 523, 524]);
 
-async function attempt(fetchImpl: Fetch, url: string, init: RequestInit, timeoutMs: number, stop: AbortSignal | undefined): Promise<Attempt> {
+export async function attempt(fetchImpl: Fetch, url: string, init: RequestInit, timeoutMs: number, stop: AbortSignal | undefined): Promise<Attempt> {
   if (stop?.aborted) throw new Stopped();
   const ctl = new AbortController();
   const onStop = () => ctl.abort();
@@ -137,10 +137,10 @@ async function attempt(fetchImpl: Fetch, url: string, init: RequestInit, timeout
     } catch {
       body = null;
     }
-    const b = body as { ok?: unknown; error?: unknown; data?: unknown } | null;
+    const b = body as { ok?: unknown; error?: unknown; code?: unknown; data?: unknown } | null;
     if (b && typeof b === 'object' && b.ok === true && 'data' in b) return { kind: 'answer', body: b as never };
     if (b && typeof b === 'object' && b.ok === false)
-      return { kind: 'refused', status: res.status, message: typeof b.error === 'string' && b.error ? b.error : `HTTP ${res.status}` };
+      return { kind: 'refused', status: res.status, message: typeof b.error === 'string' && b.error ? b.error : `HTTP ${res.status}`, ...(typeof b.code === 'string' ? { code: b.code } : {}) };
     // Crossroom's own answer for a path under /j that names no seat is this text, not JSON.
     if (text === NOT_FOUND.seatLink || text.startsWith(NOT_FOUND.seatLink.trimEnd())) return { kind: 'refused', status: res.status, message: text.trim() };
     // Anything else that is not Crossroom's JSON came from something in front of it: the edge's
@@ -265,7 +265,7 @@ export function waitFor(raw: string | undefined): number {
 
 registerCommand({
   name: 'wait',
-  topic: 'plugin',
+  topic: 'session',
   usage: 'crossroom wait <seat link> [--for <seconds>] [--json]',
   summary: "a seat's wait, asked again until something arrives; blips retried quietly",
   order: 112,

@@ -341,10 +341,12 @@ const OP = /^[a-z_]{1,32}$/;
  * The capabilities every relay reads. A relay from before `grantDispatch` and `approvedEffects`
  * parsed `RunnerCapabilities` strictly over these two keys, and answers 400 to a registration or a
  * heartbeat naming any other: the client then sends these alone, and so says nothing it takes that
- * such a relay would not send anyway.
+ * such a relay would not send anyway. A runtime newer than `FIRST_RUNTIMES` goes too: such a relay
+ * refuses the whole list for one it does not know.
  */
-const baseCapabilities = (c: RunnerCapabilities | undefined): RunnerCapabilities | undefined => (c ? { os: c.os, clis: c.clis } : c);
-const saysMore = (c: RunnerCapabilities | undefined) => !!c && Object.keys(c).some((k) => k !== 'os' && k !== 'clis');
+const FIRST_RUNTIMES: readonly string[] = ['claude', 'codex', 'grok', 'api'];
+const baseCapabilities = (c: RunnerCapabilities | undefined): RunnerCapabilities | undefined => (c ? { os: c.os, clis: c.clis.filter((x) => FIRST_RUNTIMES.includes(x.id)) } : c);
+const saysMore = (c: RunnerCapabilities | undefined) => !!c && (Object.keys(c).some((k) => k !== 'os' && k !== 'clis') || c.clis.some((x) => !FIRST_RUNTIMES.includes(x.id)));
 
 export class RelayClient {
   /** The relay's origin: every URL this client builds starts with it. */

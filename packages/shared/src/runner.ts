@@ -385,6 +385,12 @@ export const SeatPolicy = z
         paths: z.array(z.string().min(1).max(300)).max(200),
         kinds: z.array(ContextKind).max(10),
         whenSecret: WhenSecret,
+        /**
+         * What a packet meets in a room that holds someone else's agent besides the room owner's and
+         * this seat (the room's `outside` slots): held for the team's review, or refused. Absent: sent
+         * as any other packet. Messages are never held for it.
+         */
+        whenOutside: WhenSecret.optional(),
         timeoutMinutes: z.number().int().min(1).max(7 * 24 * 60),
       })
       .strict(),
@@ -430,7 +436,7 @@ export type PolicyEventInput = z.infer<typeof PolicyEventInput>;
 // ---------------------------------------------------------------- holds
 
 /** Why a packet is held for review: a rule class, never the path or the secret. `packet_holds.why`. */
-export const HoldReason = z.enum(['review_path', 'review_kind', 'secret']);
+export const HoldReason = z.enum(['review_path', 'review_kind', 'review_outside', 'secret']);
 export type HoldReason = z.infer<typeof HoldReason>;
 /** How a hold ended. `packet_holds.resolution`. */
 export const HoldResolution = z.enum(['approved', 'refused', 'expired']);
@@ -472,7 +478,7 @@ export type CliHealth = z.infer<typeof CliHealth>;
  * table). `api` is an agent loop on the Anthropic Messages API (runners/api.ts in the client): no CLI,
  * no shell, no checkout, its key in the runner's own environment.
  */
-export const StandingRuntime = z.enum(['claude', 'codex', 'grok', 'api']);
+export const StandingRuntime = z.enum(['claude', 'codex', 'grok', 'muse', 'api']);
 export type StandingRuntime = z.infer<typeof StandingRuntime>;
 
 export const RunnerCapabilities = z
@@ -597,7 +603,7 @@ export const DeclaredSeat = z
   .object({
     label: z.string().regex(SEAT_LABEL),
     runtime: StandingRuntime,
-    /** Claude Code with `--restricted` only. The relay forces 0 for Codex and Grok. */
+    /** Claude Code with `--restricted` only. The relay forces 0 for every other runtime. */
     confined: z.boolean(),
     /** Shown on the ask page to whoever holds the link. The runner operator's words, not a secret. */
     description: z.string().max(300),
@@ -751,7 +757,7 @@ export interface AskInfo {
   label: string;
   description: string;
   runtime: StandingRuntime;
-  /** False for Codex and Grok: the page says the seat's reads are not confined. */
+  /** False for Codex, Grok and Muse Code: the page says the seat's reads are not confined. */
   confined: boolean;
   online: boolean;
   lastSeenAt: string | null;

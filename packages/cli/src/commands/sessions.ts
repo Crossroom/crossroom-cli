@@ -16,9 +16,9 @@ import { registerCommand } from './index.js';
 import { AGENT_NAMES, localSessions, resumable, type SessionSource, type SessionsOptions } from './local-sessions.js';
 import { line } from './project-pick.js';
 
-const HARNESSES: readonly Harness[] = ['claude', 'codex', 'grok', 'opencode'];
+const HARNESSES: readonly Harness[] = ['claude', 'codex', 'grok', 'muse', 'opencode'];
 /** Listed unless `--with` says otherwise: OpenCode's sessions sit behind its own service, which Crossroom doesn't start. */
-const DEFAULT_HARNESSES: Harness[] = ['claude', 'codex', 'grok'];
+const DEFAULT_HARNESSES: Harness[] = ['claude', 'codex', 'grok', 'muse'];
 
 export function age(now: number, at: number | undefined): string {
   if (at === undefined) return '-';
@@ -131,7 +131,7 @@ registerCommand({
   name: 'sessions',
   topic: 'start',
   synopsis: 'crossroom sessions',
-  usage: 'crossroom sessions [--with claude,codex,grok] [--here] [--live]',
+  usage: 'crossroom sessions [--with claude,codex,grok,muse] [--here] [--live]',
   summary: 'agent sessions already on this computer, to bring in with --resume',
   more: [
     { usage: '[--limit <n>] [--json]', summary: `the newest ${SESSIONS_SHOWN} in all unless --limit (up to 200)` },

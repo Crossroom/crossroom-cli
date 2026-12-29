@@ -249,7 +249,7 @@ export const fill = (template: string, name: string) => template.replaceAll('${c
 type Runner = Parameters<typeof pickRunner>[0][number];
 
 /** Ends a room as its owner, with Crossroom's words for why. True once it has ended, by this call or before it. */
-async function endRoom(room: SavedRoom, outcome: string, io: AskIo): Promise<boolean> {
+export async function endRoom(room: SavedRoom, outcome: string, io: AskIo): Promise<boolean> {
   const r = await call(io, `${room.base}/api/sessions/${encodeURIComponent(room.id)}/end`, {
     method: 'POST',
     headers: { 'x-parley-owner': room.owner },
@@ -310,7 +310,7 @@ async function openDirRoom(
 // ---------------------------------------------------------------- waiting and reading
 
 /** Park on a room's owner `wait` until it ends, is deleted, or the deadline or `signal` comes. Moves nothing. */
-async function waitRoom(room: SavedRoom, deadline: number, signal: AbortSignal, io: AskIo): Promise<'ended' | 'deleted' | 'live'> {
+export async function waitRoom(room: SavedRoom, deadline: number, signal: AbortSignal, io: AskIo): Promise<'ended' | 'deleted' | 'live'> {
   for (;;) {
     const left = deadline - Date.now();
     if (signal.aborted || left <= 0) return 'live';

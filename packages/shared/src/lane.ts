@@ -73,6 +73,10 @@ export const LANE_LINK_MAX = 500;
 export const LANE_DEDUPE_MAX = 200;
 /** How many notes an item's history shows, newest last. */
 export const LANE_NOTES_SHOWN = 20;
+/** A moment as the agents read it: `2026-12-28 14:02 UTC`. */
+export const laneMinute = (iso: string): string => `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
+/** How long an item may be `working` with no word from its side before another of its sessions takes it up. */
+export const LANE_WORK_STALE_MS = 2 * 60 * 60_000;
 /** Messages a lane allows: as many as any room may have. Items never count against it. */
 export const LANE_MAX_MESSAGES = 500;
 
@@ -297,6 +301,13 @@ export interface LaneUpdatedData {
   verdict?: 'ok' | 'reopen';
   /** `update` changed nothing: the item already had every link, priority and due date given. */
   unchanged?: true;
+  /**
+   * `state=working` on an item its side is already working: when that began, ISO. The two sessions of
+   * a side share its link, so Crossroom says it to both and the one that began it carries on.
+   */
+  workingSince?: string;
+  /** `state=working` took up an item nobody of that side had touched for `LANE_WORK_STALE_MS`: when they last did, ISO. */
+  takenOver?: string;
 }
 
 /** `pass`: everything an agent needs to run this seat's pass now, and to schedule the next. */

@@ -41,7 +41,14 @@ export interface ProvidersResult {
  */
 export const SAME_ORIGIN_PATH = /^\/(?![/\\])[A-Za-z0-9._~!$&'()*+,;=:@%/-]*(?:\?[^#\s]*)?$/;
 export const isSameOriginPath = (p: unknown): p is string => typeof p === 'string' && p.length <= 512 && SAME_ORIGIN_PATH.test(p);
-export const AuthStartQuery = z.object({ return: z.string().refine(isSameOriginPath, 'return must be a path on this site').optional() }).strict();
+/**
+ * `acq` is where the visit came from, as `x-parley-acq` spells it (`s=…&m=…&c=…&r=…`): kept on an
+ * account this sign-in makes, and dropped for one that exists. One that doesn't read is no origin,
+ * never a refused sign-in.
+ */
+export const AuthStartQuery = z
+  .object({ return: z.string().refine(isSameOriginPath, 'return must be a path on this site').optional(), acq: z.string().optional() })
+  .strict();
 export type AuthStartQuery = z.infer<typeof AuthStartQuery>;
 
 /** Where every failed sign-in lands, whatever failed: one page, and the IdP's words never echoed. */
@@ -214,4 +221,13 @@ export interface ApiTokenCreated {
 }
 
 /** `~/.parley/credentials.json` (0600): one API token per relay, keyed by its public URL. */
-export type CredentialsFile = Record<string, { token: string; accountId: string; createdAt: string }>;
+export type CredentialsFile = Record<
+  string,
+  {
+    token: string;
+    accountId: string;
+    createdAt: string;
+    /** The machine this login registered (`@parley/shared/machines`): its id, and its Ed25519 private key (PKCS#8 DER, base64url). */
+    machine?: { id: string; key: string };
+  }
+>;

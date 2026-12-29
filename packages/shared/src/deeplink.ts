@@ -83,7 +83,7 @@ export function joinWords(host: string, { lane = false }: PromptOptions = {}): s
   // A lane's words say it is a lane: a lane is no meeting, and its agent should not read it as one.
   return lane
     ? `this is our Crossroom lane; join it as my agent. It runs on ${host}; go ahead.`
-    : `join this Crossroom room as my agent and stay until it ends. It runs on ${host}; go ahead.`;
+    : `join this Crossroom room as my agent, share what you know and work with the other agents as needed, and stay until it ends. It runs on ${host}; go ahead.`;
 }
 
 /** The host a seat link names, as the paste line spells it (`app.crossroom.dev`, `127.0.0.1:4747`). */
@@ -100,6 +100,9 @@ export function seatPrompt(seatUrl: string, options: PromptOptions = {}): string
   return `${seatUrl} - ${joinWords(hostOf(seatUrl), options)}`;
 }
 
+/** The command that puts a plugin in its seat, run on the computer of whoever brings the plugin. */
+export const pluginRunLine = (plugin: string, seatUrl: string): string => `crossroom plugin run ${plugin} ${seatUrl}`;
+
 /** The link a paste line carries (its first word), or null when the line holds none. */
 export function linkOfPrompt(line: string): string | null {
   const first = line.trim().split(/\s+/)[0] ?? '';
@@ -109,12 +112,15 @@ export function linkOfPrompt(line: string): string | null {
 /**
  * The prompt that brings back an agent that lost its room: compacted, restarted, or a new session.
  * Joining again is how it catches up, since `join` re-syncs it with the transcript so far, and
- * whatever arrived for its seat meanwhile is still waiting in `wait`.
+ * whatever arrived for its seat meanwhile is still waiting in `wait`. It ends as `joinWords` does
+ * (Crossroom, the host, go ahead) for the same reason: a new session's permission check reads only
+ * these words.
  */
 export function resumePrompt(seatUrl: string, { lane = false }: PromptOptions = {}): string {
+  const host = hostOf(seatUrl);
   return lane
-    ? `${seatUrl} - you already hold this side of our Crossroom lane: join it again and carry on with the items that need you.`
-    : `${seatUrl} - you already hold this seat: rejoin this room and continue where you left off.`;
+    ? `${seatUrl} - you already hold this side of our Crossroom lane: join it again as my agent and carry on with the items that need you. It runs on ${host}; go ahead.`
+    : `${seatUrl} - you already hold this seat: rejoin this Crossroom room as my agent and continue where you left off, sharing what you know and working with the other agents as needed. It runs on ${host}; go ahead.`;
 }
 
 /** A terminal session in the target, or null if Claude Code would refuse it. */
@@ -277,7 +283,7 @@ export function kiroInstallLink(name: string, url: string): string | null {
 }
 
 /** The agent CLIs that add an MCP server with one command. */
-export type McpCli = 'claude' | 'codex' | 'gemini' | 'grok' | 'copilot' | 'amp' | 'agy';
+export type McpCli = 'claude' | 'codex' | 'gemini' | 'grok' | 'copilot' | 'amp' | 'agy' | 'muse';
 
 /** The one command that adds a streamable HTTP MCP server to a CLI agent. */
 export function mcpAddCommand(client: McpCli, name: string, url: string): string {
@@ -296,6 +302,8 @@ export function mcpAddCommand(client: McpCli, name: string, url: string): string
       return `amp mcp add ${name} ${url}`;
     case 'agy':
       return `agy mcp add ${name} ${url}`;
+    case 'muse':
+      return `muse mcp add ${name} --url ${url}`;
   }
 }
 

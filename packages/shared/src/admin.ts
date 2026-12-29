@@ -21,8 +21,8 @@
  *   naming it.
  * - `GET /api/admin/orgs?q=&after=`: `AdminOrgsPage`, newest first, `ADMIN_PAGE` a page. `q` narrows
  *   to an id, name or slug containing it (any case); `after` is the previous page's `next`.
- * - `GET /api/admin/accounts?q=&after=`: `AdminAccountsPage`, the same way; `q` matches an id or a
- *   login.
+ * - `GET /api/admin/accounts?q=&after=`: `AdminAccountsPage`, the same way; `q` matches an id, a
+ *   login, or a tag or site the account signed up from (`origin`).
  * - `POST /api/admin/accounts/:a/suspend` with `{suspended: boolean}`: `SuspendResult`. Suspends or
  *   restores the account, recorded on the instance's chain as `account.suspend` or
  *   `account.restore` by `admin`; asking for what already holds changes and records nothing
@@ -143,6 +143,14 @@ export interface AdminIdentity {
   lastLoginAt: string | null;
 }
 
+/** Where the visit that led to a sign-up came from: its campaign tags and referring site, each a short word or null. */
+export interface AccountOrigin {
+  source: string | null;
+  medium: string | null;
+  campaign: string | null;
+  refHost: string | null;
+}
+
 export interface AdminAccount {
   id: string;
   createdAt: string;
@@ -156,6 +164,8 @@ export interface AdminAccount {
   lastSignInAt: string | null;
   /** The organisations it stands in now (personal workspaces included). */
   orgs: number;
+  /** Where it signed up from, or null where the visit said nothing. */
+  origin: AccountOrigin | null;
 }
 
 export interface AdminAccountsPage {

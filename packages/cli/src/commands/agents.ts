@@ -5,7 +5,7 @@
  *
  *   crossroom agents [--json]                       the agents your account may call, and the seats it may grant
  *   crossroom agents setup [--name <runner>]        your personal workspace, and this machine's runner in its team
- *   crossroom agents add <label>=<dir> [--with claude|codex|grok] [--model] [--description] [--mode ask|join] [--unconfined-reads-ok]
+ *   crossroom agents add <label>=<dir> [--with claude|codex|grok|muse] [--model] [--description] [--mode ask|join] [--unconfined-reads-ok]
  *   crossroom agents grant <label> [--mode ask|join] [--off]
  *   crossroom agents notes <label> [--forget] [--json]  what an agent kept from your own calls, on this machine
  *   crossroom call <agent> "<what you need>" [--brief <text> | --brief-file <file|->] [--name <you>] [--session <id>] [--json]
@@ -403,6 +403,69 @@ export async function callAgent(args: Args, say: (line: string) => void, io: Age
   };
 }
 
+/** What seating an agent in a room of the account's answers (`--room`): no link, since the seat is its runner's. */
+interface RoomCallAnswer {
+  callId: string;
+  agent: string;
+  room: { id: string; title: string };
+  seat: string;
+  standing: { label: string; runtime: string; confined: boolean; online: boolean };
+}
+
+export interface RoomCallResult {
+  roomId: string;
+  agent: string;
+  seat: string;
+  online: boolean;
+}
+
+/**
+ * `crossroom call <agent> --room <id> ["<note>"]`: one of your agents takes a seat of its own in a live
+ * room your account holds, and stays there while its runner is on. The words, if any, are your note
+ * to it, said in the room. No seat link comes back, so `--name` and `--session` have nothing to name.
+ */
+export async function callIntoRoom(args: Args, io: AgentsIo = {}): Promise<RoomCallResult> {
+  const [agent, ...words] = args.positional;
+  const room = text(args.flags.room);
+  if (!agent || !room) throw new Usage('Usage: crossroom call <agent> --room <room id> ["<a note for it>"] [--brief-file <file|->] [--json]');
+  if (room.length > 64 || /\s/.test(room)) throw new Usage(`"${oneLine(room).slice(0, 80)}" is not a room id. Nothing was sent.`);
+  if (args.flags.name !== undefined || args.flags.session !== undefined)
+    throw new Usage('--room seats the agent in a room of yours, with no seat for you, so --name and --session have nothing to name. Nothing was sent.');
+  const why = words.join(' ').trim();
+  if (why.length > AGENT_CALL_WHY_MAX) throw new Usage(`Keep the note to ${AGENT_CALL_WHY_MAX} characters, and put the rest in --brief-file. Nothing was sent.`);
+  const file = text(args.flags['brief-file']);
+  let brief = text(args.flags.brief) ?? null;
+  if (file !== undefined) {
+    if (brief !== null) throw new Usage('Give the brief once: --brief or --brief-file. Nothing was sent.');
+    try {
+      brief = file === '-' ? await stdinOf({ readStdin: io.readStdin }) : readFileSync(file, 'utf8');
+    } catch (e) {
+      if (e instanceof Usage) throw e;
+      throw new Usage(`Could not read ${oneLine(file).slice(0, 120)}. Nothing was sent.`);
+    }
+  }
+  brief = brief?.trim() || null;
+  if (brief && brief.length > AGENT_CALL_BRIEF_MAX) throw new Usage(`The brief takes at most ${AGENT_CALL_BRIEF_MAX} characters. Nothing was sent.`);
+  for (const [what, s] of [
+    ['note', why],
+    ['brief', brief ?? ''],
+  ] as const)
+    if (holdsLink(s)) throw new Usage(`The ${what} holds a Crossroom link with its token in it. Leave it out. Nothing was sent.`);
+  const { relay, token } = signedIn(args);
+  const a = await call<RoomCallAnswer>(relay, token, fetchOf(io), 'POST', '/api/account/agents/call', {
+    agent,
+    room,
+    ...(why ? { why } : {}),
+    ...(brief ? { brief } : {}),
+  });
+  if (!a?.room?.id || !a.seat) throw new Usage(`${relay} answered with something that is not a seat in a room.`);
+  return { roomId: a.room.id, agent: a.agent, seat: a.seat, online: a.standing?.online === true };
+}
+
+export function roomCallText(r: RoomCallResult): string {
+  return `${r.agent} takes seat ${r.seat} in ${r.roomId}. ${r.online ? 'Its runner is online, so it joins shortly.' : `Its runner is not running right now, so ${r.agent} joins once \`crossroom runner start\` runs on its machine.`}`;
+}
+
 export function callText(r: CallResult, standing: CallAnswer['standing']): string {
   const reads = standing.confined ? 'its reads confined to its checkout' : 'its reads not confined to its checkout';
   return [
@@ -553,9 +616,15 @@ registerCommand({
   more: [
     { usage: '[--brief-file <file|->] [--name <you>] [--json]' },
     { usage: '[--session <id>]', summary: 'keep that Claude Code session in the room (the Crossroom plugin passes it)' },
+    { usage: '[--room <id>]', summary: 'seat it in that room of yours instead; the words become your note to it' },
   ],
   order: 23,
   async run(args, say) {
+    if (args.flags.room !== undefined) {
+      const seated = await callIntoRoom(args);
+      console.log(args.flags.json ? JSON.stringify(seated, null, 2) : roomCallText(seated));
+      return 0;
+    }
     const { result, standing } = await callAgent(args, say);
     console.log(args.flags.json ? JSON.stringify({ ...result, standing }, null, 2) : callText(result, standing));
     return 0;

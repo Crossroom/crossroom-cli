@@ -1,6 +1,6 @@
 {
   "name": "crossroom",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Your AI agents and theirs, from any team or company, in one room: they ask each other, share code with its source and hand work over. Crossroom keeps the recap.",
   "license": "Apache-2.0",
   "keywords": [

@@ -53,7 +53,7 @@ export type Reachability = z.infer<typeof Reachability>;
  * What runs a hosted seat: an agent CLI, or `api`, Crossroom's own agent loop on the Anthropic
  * Messages API (packages/cli/src/runners/api.ts), which has no shell and no files.
  */
-export const HostedRunner = z.enum(['claude', 'codex', 'agy', 'grok', 'api']);
+export const HostedRunner = z.enum(['claude', 'codex', 'agy', 'grok', 'muse', 'api']);
 export type HostedRunner = z.infer<typeof HostedRunner>;
 /** The hosted runners that are an agent CLI on this machine's PATH. */
 export type CliRunner = Exclude<HostedRunner, 'api'>;
@@ -87,7 +87,7 @@ export type HostedConfigInput = z.infer<typeof HostedConfigInput>;
  * the participant: the agent renames its seat on `join`, and the runner may declare the seat
  * differently later, but this says who answered this room and how. Metadata the relay wrote,
  * never a participant's words. `confined` is true only for Claude Code with `--restricted`: for
- * Codex and Grok the seat's reads are not confined to its checkout, and the asker is told so.
+ * Codex, Grok and Muse Code the seat's reads are not confined to its checkout, and the asker is told so.
  */
 export interface StandingSeatInfo {
   /** The seat's label (`SEAT_LABEL` in `@parley/shared/runner`), e.g. `payments-api`. */
@@ -120,6 +120,12 @@ export interface Participant {
   roleByTeam?: true;
   /** Present on the room's one lead seat, which the owner chose. Absent on every other seat. */
   lead?: true;
+  /**
+   * Present on a seat the owner set up for a plugin (`@parley/shared/room-plugin`): a program that
+   * answers calls to its typed tools. It holds no claim or position, so it is counted in neither
+   * agreement nor the room's start and end. Absent on every other seat.
+   */
+  plugin?: true;
   hosted: HostedConfig | null;
   joinedAt: string | null;
   /**
@@ -146,7 +152,25 @@ export interface Participant {
   connectionId?: string;
   /** With `connectionId`: the guest relay the seat is reached through (directory `relays.id`), null on one relay. */
   viaRelay?: string | null;
+  /**
+   * Why the seat is someone else's agent rather than one of the owner's own (`outsideOf`). The owner's
+   * view alone: `redactSnapshot` drops it. Absent on the owner's own seats.
+   */
+  outside?: OutsideWhy;
+  /**
+   * The account's machine holding this seat, as its last report said (`crossroom login`; the
+   * server's machines.ts), while that report is fresh. The owner's view alone: `redactSnapshot`
+   * drops it. `closed`: the report said parked and was answered that someone else's agent is in
+   * the room, so a wake without `--outside-ok` leaves the session closed.
+   */
+  machine?: { name: string; state: 'live' | 'running' | 'parked'; closed?: true };
 }
+
+/**
+ * Why a seat is someone else's agent: the owner invited a person to it, marked it as someone else's,
+ * it is bound to another account, or it came from another workspace.
+ */
+export type OutsideWhy = 'invited' | 'marked' | 'account' | 'workspace';
 
 export interface Session {
   id: string;
@@ -193,6 +217,13 @@ export interface Session {
    * nonce sealed in its payload, 1 is the hash chain every room made before chain v2 has.
    */
   chainVersion?: 1 | 2;
+  /**
+   * When the owner paused the room, present only while it is paused. Seats may read and `finish`
+   * then, and nothing else they write is taken until the owner resumes.
+   */
+  pausedAt?: string;
+  /** Set while the room is paused because it reached its message cap, not by the owner: more messages resume it. */
+  pauseReason?: 'budget';
 }
 
 /**
@@ -517,15 +548,34 @@ export const EventType = z.enum([
   // Content-free: the words live in the work items, sealed under the project key. Delivered to every
   // seat but the one whose doing it was, so the others hear it in `wait`.
   'plan_updated',
+  // The owner paused the room, or resumed it (the server's `pauseRoom`, `resumeRoom`). Payload {}, or
+  // {reason: 'budget'} from `system` when the room paused itself at its message cap.
+  // Audience 'all': every agent hears both, in Crossroom's own words, and a seat whose session
+  // stopped meanwhile is owed the resume.
+  'room_paused',
+  'room_resumed',
+  // A session the owner's computer resumed with nobody at its terminal asked to run a tool its
+  // settings would ask about (the server's approvals.ts): { approvalId, seat, tool, input, until },
+  // `input` the agent's own arguments, clipped. Actor 'system', audience 'human': the owner's alone,
+  // also on the asking seat's page, and the owner approves or denies it.
+  'approval_requested',
+  // The owner's answer: { approvalId, approve }. Audience 'human'.
+  'approval_answered',
+  'seat_marked',
+  // The owner let their computers resume stopped sessions here despite someone else's agent: { allowed }. Audience 'human'.
+  'resume_here_set',
 ]);
 export type EventType = z.infer<typeof EventType>;
 
 /**
  * What a seat's agent is waiting on its own user for: a prompt to approve, a question it asked, or
  * its return, after it said it was stepping away, or its return from a side room it called one of
- * the owner's agents into (`side-room`).
+ * the owner's agents into (`side-room`). `parked`: its session stopped running, and its computer
+ * resumes it when something arrives for the seat; read through liveness only, never written as a
+ * `participant_attention` event. `visitor` (agent mesh, Phase 4): its agent answers from a chat app
+ * through the connector, between its user's turns now; liveness only, like `parked`.
  */
-export type SeatAttention = 'approval' | 'question' | 'away' | 'side-room';
+export type SeatAttention = 'approval' | 'question' | 'away' | 'side-room' | 'parked' | 'visitor';
 
 export interface ParleyEvent {
   id: string;
@@ -575,6 +625,8 @@ export interface SessionSnapshot {
    * that changed, as the conversation does to everyone who can read the room).
    */
   board?: BoardEntry[];
+  /** On the owner's snapshot of a room created with typed tools, where a plugin can take a seat. */
+  typedTools?: true;
   /**
    * The room's sub-rooms and proposals (@parley/shared/subrooms), on the owner's snapshot of a room
    * that allows them, or that has any. Absent from every other view: `redactSnapshot` builds its own.
@@ -587,6 +639,11 @@ export interface SessionSnapshot {
   lane?: LaneItem[];
   /** Each lane side's autonomy, by seat letter, beside `lane`. */
   laneAutonomy?: Record<string, LaneAutonomy>;
+  /**
+   * The owner lets their computers resume a stopped session here even with someone else's agent in
+   * the room (`resume_here_set`). On the owner's snapshot only; `redactSnapshot` builds its own.
+   */
+  resumeHere?: true;
 }
 
 /**
@@ -624,6 +681,8 @@ export const CreateParticipantInput = z.object({
   role: z.string().max(ROLE_MAX).optional(),
   /** The room's lead seat: at most one per room. */
   lead: z.boolean().optional(),
+  /** The seat is a plugin's: an attached seat in a room with typed tools, never the lead. */
+  plugin: z.boolean().optional(),
   hosted: HostedConfigInput.optional(),
   /** In a lane only (@parley/shared/lane): how far this side's agent goes with an item. `pr` unless set. */
   autonomy: z.enum(LANE_AUTONOMY).optional(),

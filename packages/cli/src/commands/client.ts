@@ -43,7 +43,13 @@ import './background.js';
 // The agent sessions on this computer, found without a host, to reopen in a room.
 import './sessions.js';
 import './wake.js';
+// The permission prompt tool of a session the wake resumed: the room's owner answers.
+import './approvals.js';
 // Crossroom's agent: the account's credit for it (beta).
 import './credit.js';
 // A seat's wait asked again until something arrives, with blips retried: what an agent hand-polled with curl.
 import './wait.js';
+// The branch checked out here, reviewed by another agent, with the recap for its pull request.
+import './review.js';
+// Programs in a seat of their own, whose tools the agents call.
+import './plugin.js';

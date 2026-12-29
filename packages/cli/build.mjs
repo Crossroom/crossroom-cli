@@ -7,7 +7,7 @@
  * Everything it imports (zod, yaml, the MCP SDK, `@parley/shared`) is bundled, so `npx` downloads
  * one package and starts at once; `node:sqlite` is Node's own.
  */
-import { copyFileSync, existsSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -53,6 +53,8 @@ if (leaks.length > 0) {
 }
 
 copyFileSync(path.join(root, 'LICENSE'), path.join(out, 'LICENSE'));
+// The plugins `crossroom plugin` carries, as they are: each runs as its own process, never bundled.
+cpSync(path.join(here, 'plugins'), path.join(out, 'plugins'), { recursive: true });
 writeFileSync(path.join(out, 'THIRD-PARTY-NOTICES.md'), notices(result.metafile));
 console.log(`built ${path.relative(root, out)} (crossroom ${pkg.version})`);
 

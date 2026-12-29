@@ -1209,7 +1209,7 @@ function fullMinutes(snap: SessionSnapshot, sum: LedgerSummary, url: string, ori
     // beside the name, so a seat with neither prints exactly as it always did. A role that is the
     // seat's team's own description says so after it, in Crossroom's words.
     out.push(
-      `- **${inline(p.name)}** (${slotLetter(p.slot)}${p.lead ? ', lead' : ''})${p.role ? `: ${inline(p.role)}${p.roleByTeam ? ` ${ROLE_BY_TEAM}` : ''}` : ''} — ${p.kind}${p.provider ? `, ${clip(p.provider, 60)}` : ''}${p.model ? ` / ${clip(p.model, 80)}` : ''}${p.finishedAt ? ', finished' : ''}`,
+      `- **${inline(p.name)}** (${slotLetter(p.slot)}${p.lead ? ', lead' : ''})${p.role ? `: ${inline(p.role)}${p.roleByTeam ? ` ${ROLE_BY_TEAM}` : ''}` : ''} — ${p.plugin ? 'plugin' : p.kind}${p.provider ? `, ${clip(p.provider, 60)}` : ''}${p.model ? ` / ${clip(p.model, 80)}` : ''}${p.finishedAt ? ', finished' : ''}`,
     );
     // A lane's record is its items, above: "shared no packets" would say a working side did nothing.
     const r = snap.lane ? undefined : sum.records.find((x) => x.participantId === p.id);

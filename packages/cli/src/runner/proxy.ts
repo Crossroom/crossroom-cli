@@ -584,7 +584,7 @@ export function outboundPolicy(o: { repo?: string; repos?: readonly string[]; pl
       const names = [...new Set([o.repo, ...(o.repos ?? []), ...((runner as RunnerCheckout | undefined)?.repos ?? [])].filter((n): n is string => !!n))];
       let worst: PolicyVerdict | null = null;
       for (const repo of names.length ? names : [undefined]) {
-        const v = checkOutbound(out, policy, used, { deniedLines: runner?.deniedLines, knownSecrets: runner?.knownSecrets, repo, nocase });
+        const v = checkOutbound(out, policy, used, { deniedLines: runner?.deniedLines, knownSecrets: runner?.knownSecrets, repo, nocase, ...(runner?.outside !== undefined ? { outside: runner.outside } : {}) });
         if (!worst || rank(v) > rank(worst)) worst = v;
         if (rank(worst) === RANK.refuse) break;
       }
@@ -605,6 +605,12 @@ export interface PolicyGateOptions {
    * One that throws refuses the call.
    */
   runner?: RunnerCheckout | (() => RunnerCheckout);
+  /**
+   * Whether the room holds someone else's agent besides this seat, asked before each packet when
+   * the policy has `review.whenOutside` (`roomHoldsOutside`). Null, a throw, or no answer at all
+   * counts as yes: the packet then meets the rule.
+   */
+  outside?: () => Promise<boolean | null>;
   /** When the job started, for the minutes budget; now when left out. */
   startedAt?: number;
   now?: () => number;
@@ -635,62 +641,74 @@ export function policyGate(o: PolicyGateOptions): OutboundGate & { used(): Budge
     used,
     decide(c) {
       if (!(GATED_OPS as readonly string[]).includes(c.op)) return { action: 'refuse', rule: 'malformed', message: UNKNOWN_TOOL(c.op) };
-      const op = c.op as GatedOp;
-      const a = c.args;
-      const call: OutboundCall = {
-        op,
-        jobId: o.jobId,
-        label: o.label,
-        args: a,
-        ...(op === 'share_context'
-          ? {
-              packet: {
-                kind: (typeof a.kind === 'string' ? a.kind : 'text') as ContextKind,
-                title: typeof a.title === 'string' ? a.title : '',
-                body: typeof a.body === 'string' ? a.body : '',
-                source: typeof a.source === 'string' ? a.source : null,
-              },
-            }
-          : {}),
-      };
-      let verdict: PolicyVerdict;
-      try {
-        verdict = o.egress.check(call, o.policy, used(), typeof o.runner === 'function' ? o.runner() : o.runner);
-      } catch {
-        verdict = { ok: false, action: 'refuse', rule: 'malformed', message: "Refused: this call could not be checked against your team's policy, so it was not sent." };
-      }
-      let row: number | undefined;
-      try {
-        const r = o.onDecision?.(call, verdict);
-        if (typeof r === 'number') row = r;
-      } catch {
-        /* the ledger is the team's record, not a reason to let a call through or stop the seat */
-      }
-      const notes = () => {
-        try {
-          return o.notes?.() ?? [];
-        } catch {
-          return [];
-        }
-      };
-      if (verdict.ok) {
-        if (op === 'share_context') packets++;
-        else if (MESSAGE_OPS.has(op)) messages++;
-        const settle = (a: ToolAnswer) => {
-          try {
-            o.onSent?.(call, a);
-          } catch {
-            /* notes are the seat's own record, never a reason to lose the relay's answer */
-          }
-          if (row === undefined) return;
-          o.onForwarded?.(row, a.ok ? { ok: true, packetLabel: op === 'share_context' ? sharedLabelOf(a.text) : null } : { ok: false, text: a.text });
-        };
-        return { action: 'forward', ...(o.onForwarded || o.onSent ? { settle } : {}), ...(o.notes ? { notes } : {}) };
-      }
-      // Only a packet can wait for review; anything else a policy would hold is refused.
-      const action = verdict.action === 'hold' && op === 'share_context' ? 'hold' : 'refuse';
-      const owed = notes();
-      return { action, rule: verdict.rule, message: owed.length ? `${verdict.message}\n\n${owed.join('\n')}` : verdict.message };
+      // Only a packet under `review.whenOutside` waits for the room's seats; everything else is decided at once.
+      if (c.op !== 'share_context' || !o.policy?.review?.whenOutside) return decideNow(c);
+      const ask = o.outside;
+      if (!ask) return decideNow(c, true);
+      return Promise.resolve().then(ask).then(
+        (v) => decideNow(c, v !== false),
+        () => decideNow(c, true),
+      );
     },
   };
+
+  function decideNow(c: GateCall, outside?: boolean): GateDecision {
+    const op = c.op as GatedOp;
+    const a = c.args;
+    const call: OutboundCall = {
+      op,
+      jobId: o.jobId,
+      label: o.label,
+      args: a,
+      ...(op === 'share_context'
+        ? {
+            packet: {
+              kind: (typeof a.kind === 'string' ? a.kind : 'text') as ContextKind,
+              title: typeof a.title === 'string' ? a.title : '',
+              body: typeof a.body === 'string' ? a.body : '',
+              source: typeof a.source === 'string' ? a.source : null,
+            },
+          }
+        : {}),
+    };
+    let verdict: PolicyVerdict;
+    try {
+      const known = typeof o.runner === 'function' ? o.runner() : o.runner;
+      verdict = o.egress.check(call, o.policy, used(), outside === undefined ? known : { ...known, outside });
+    } catch {
+      verdict = { ok: false, action: 'refuse', rule: 'malformed', message: "Refused: this call could not be checked against your team's policy, so it was not sent." };
+    }
+    let row: number | undefined;
+    try {
+      const r = o.onDecision?.(call, verdict);
+      if (typeof r === 'number') row = r;
+    } catch {
+      /* the ledger is the team's record, not a reason to let a call through or stop the seat */
+    }
+    const notes = () => {
+      try {
+        return o.notes?.() ?? [];
+      } catch {
+        return [];
+      }
+    };
+    if (verdict.ok) {
+      if (op === 'share_context') packets++;
+      else if (MESSAGE_OPS.has(op)) messages++;
+      const settle = (a: ToolAnswer) => {
+        try {
+          o.onSent?.(call, a);
+        } catch {
+          /* notes are the seat's own record, never a reason to lose the relay's answer */
+        }
+        if (row === undefined) return;
+        o.onForwarded?.(row, a.ok ? { ok: true, packetLabel: op === 'share_context' ? sharedLabelOf(a.text) : null } : { ok: false, text: a.text });
+      };
+      return { action: 'forward', ...(o.onForwarded || o.onSent ? { settle } : {}), ...(o.notes ? { notes } : {}) };
+    }
+    // Only a packet can wait for review; anything else a policy would hold is refused.
+    const action = verdict.action === 'hold' && op === 'share_context' ? 'hold' : 'refuse';
+    const owed = notes();
+    return { action, rule: verdict.rule, message: owed.length ? `${verdict.message}\n\n${owed.join('\n')}` : verdict.message };
+  }
 }

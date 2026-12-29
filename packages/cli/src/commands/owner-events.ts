@@ -11,6 +11,7 @@
 import type { ParleyEvent } from '@parley/shared';
 import { renderDelivery, type SeatRef, whoFor } from '@parley/shared/render';
 import { firstLine, slotLetter } from '@parley/shared/text';
+import { wakeStopped } from '@parley/shared/wakes';
 import { block, line } from '../terminal-text.js';
 
 /** Who acted, by seat letter and name, from the owner's snapshot. */
@@ -106,6 +107,20 @@ function happened(ev: ParleyEvent, seats: Seats, roomShort: string, gist: (s: st
       return `gave the room ${Number(p.added) || 0} more messages (${Number(p.maxMessages) || 0} in all)`;
     case 'session_renamed':
       return 'renamed the room';
+    case 'room_paused':
+      return p.reason === 'budget' ? 'paused the room at its message cap: add messages or end it on its page' : 'paused the room';
+    case 'room_resumed':
+      return 'resumed the room';
+    case 'approval_requested':
+      return `Seat ${letterOf(str(p.seat) ?? null, seats)} asks you to approve ${line(String(p.tool ?? 'a tool'))}: answer on the room's page`;
+    case 'approval_answered':
+      return p.approve === true ? 'approved a tool call' : 'denied a tool call';
+    case 'seat_marked':
+      return p.outside === true
+        ? `marked seat ${letterOf(str(p.seat) ?? null, seats)} as someone else's agent`
+        : `marked seat ${letterOf(str(p.seat) ?? null, seats)} as one of yours`;
+    case 'resume_here_set':
+      return p.allowed === true ? 'let your computers resume stopped sessions here' : 'kept your computers from resuming stopped sessions here';
     case 'board_updated':
       return p.deleted ? `deleted "${line(String(p.key ?? ''))}" from the board` : `set "${line(String(p.key ?? ''))}" on the board`;
     case 'tool_declared':
@@ -128,6 +143,7 @@ function happened(ev: ParleyEvent, seats: Seats, roomShort: string, gist: (s: st
     case 'minutes_accepted':
       return 'accepted the recap';
     case 'webhook_disabled':
+      if (typeof p.wake === 'string') return `stopped waking seat ${line(p.wake)}: ${line(wakeStopped(p)!.sub)}`;
       return `turned off a webhook to ${line(String(p.host ?? ''))} after it kept failing`;
     case 'agent_call_requested':
       return `asks you to call ${line(String(p.seat ?? ''))} into a side room: ${said(p.why)}`;
@@ -144,7 +160,7 @@ function happened(ev: ParleyEvent, seats: Seats, roomShort: string, gist: (s: st
 }
 
 /** Event types whose words start a sentence of their own, with no actor before them. */
-const SENTENCE = new Set(['session_started', 'session_ended', 'subroom_ended']);
+const SENTENCE = new Set(['session_started', 'session_ended', 'subroom_ended', 'approval_requested']);
 
 const timeOf = (ev: ParleyEvent) => (typeof ev.createdAt === 'string' ? ev.createdAt.slice(11, 19) : '');
 

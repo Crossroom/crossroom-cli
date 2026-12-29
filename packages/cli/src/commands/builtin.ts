@@ -46,7 +46,7 @@ registerCommand({
   more: [
     { usage: '[--with claude|codex] [--model <name>] [--json] [--no-start]' },
     { usage: '[--instance <url>]', summary: 'open the room there instead of the hosted Crossroom; the agent runs on this computer either way' },
-    { usage: '[--unconfined-reads-ok]', summary: 'start Codex or Grok, which read outside their folder' },
+    { usage: '[--unconfined-reads-ok]', summary: 'start Codex, Grok or Muse, which read outside their folder' },
     { usage: '[--session <id>]', summary: 'keep that Claude Code session in the room (the Crossroom plugin passes it)' },
     { usage: '[--recall auto|<room>]', summary: 'bring the kept recaps of earlier rooms in as one packet (crossroom memory)' },
   ],
@@ -228,7 +228,7 @@ const OWNER_SEAT_ACTIONS = new Set(['replace', 'nudge', 'stop']);
 
 registerCommand({
   name: 'seat',
-  topic: 'plugin',
+  topic: 'session',
   usage: 'crossroom seat <link> [--session <id>]',
   summary: 'record a seat, held by that Claude Code session if one is named (the Crossroom plugin runs it)',
   order: 90,
@@ -267,7 +267,7 @@ registerCommand({
 
 registerCommand({
   name: 'seats',
-  topic: 'plugin',
+  topic: 'session',
   usage: 'crossroom seats [--json]',
   summary: 'the seats this machine took and whether their rooms are live, likeliest to resume first',
   order: 100,
@@ -294,7 +294,7 @@ registerCommand({
 
 registerCommand({
   name: 'status',
-  topic: 'plugin',
+  topic: 'session',
   usage: 'crossroom status [<link>] [--session <id>]',
   summary: "where a seat's room stands, as the seat sees it; moves nothing",
   order: 110,
@@ -306,7 +306,7 @@ registerCommand({
 
 registerCommand({
   name: 'leave',
-  topic: 'plugin',
+  topic: 'session',
   usage: 'crossroom leave [<link>] [--session <id>] [--summary "<line>"]',
   summary: 'finish a seat with a line for the other side, and forget it',
   order: 120,

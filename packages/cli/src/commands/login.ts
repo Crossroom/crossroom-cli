@@ -22,7 +22,8 @@
  * or the instance does not accept it.
  */
 import { type AccountView, API_TOKEN, type CliLoginStart, PROVIDER_LABELS } from '@parley/shared/accounts';
-import { type Args, openBrowser, Usage } from '../cli.js';
+import { type Args, openBrowser, text, Usage } from '../cli.js';
+import { machineName, registerMachine } from './machine.js';
 import { unreachableLine } from '../net-errors.js';
 import { credentialsPath, DEFAULT_RELAY, readCredentials, writeCredentials } from './credentials.js';
 import { findCommand, registerCommand } from './index.js';
@@ -54,6 +55,8 @@ export interface LoginResult {
   credentials: string;
   /** A token this machine held for the relay before, revoked now; false when there was none or the relay refused. */
   replaced: boolean;
+  /** The name this machine is listed under on the account page; absent when the relay keeps no machines. */
+  machine?: string;
 }
 
 /** An RFC 8628 `slow_down`: five seconds more between polls. */
@@ -162,7 +165,7 @@ export function statusText(s: LoginStatus): string {
 }
 
 export async function login(args: Args, say: (line: string) => void, deps: LoginDeps = realDeps): Promise<LoginResult> {
-  if (args.positional.length) throw new Usage('Usage: crossroom login [--instance <url>] [--no-open] [--json]\n       crossroom login status [--instance <url>] [--json]');
+  if (args.positional.length) throw new Usage('Usage: crossroom login [--instance <url>] [--name <machine>] [--no-open] [--json]\n       crossroom login status [--instance <url>] [--json]');
   const relay = chosenInstance(args, DEFAULT_RELAY);
   // Read before anything is asked of the relay, so a file this command would refuse to rewrite
   // stops it before a login is started and approved for nothing.
@@ -218,7 +221,10 @@ export async function login(args: Args, say: (line: string) => void, deps: Login
     const r = await call(deps, `${relay}/api/auth/logout`, { method: 'POST', headers: { accept: 'application/json', authorization: `Bearer ${before.token}` } });
     replaced = r.status === 200;
   }
-  return { relay, accountId: token.accountId, who: await whoIs(deps, relay, token.token), expiresAt: token.expiresAt, credentials: credentialsPath(), replaced };
+  // The machine this login runs on, under a name the account page lists (machine.ts).
+  const name = machineName(text(args.flags.name));
+  const machine = (await registerMachine(relay, { name, fetch: deps.fetch })) ? { machine: name } : {};
+  return { relay, accountId: token.accountId, who: await whoIs(deps, relay, token.token), expiresAt: token.expiresAt, credentials: credentialsPath(), replaced, ...machine };
 }
 
 /** What `crossroom login` prints once signed in. */
@@ -227,6 +233,7 @@ export function loggedInText(r: LoginResult): string {
   const until = r.expiresAt ? `, until ${r.expiresAt.slice(0, 10)}` : '';
   lines.push(`The token is in ${r.credentials}${process.platform === 'win32' ? '' : ', readable by you only'}${until}. It opens every room your account holds.`);
   if (r.replaced) lines.push('The token this machine held for it before is revoked.');
+  if (r.machine) lines.push(`Your account page lists this machine as "${r.machine}", with the seats its sessions hold.`);
   lines.push(
     findCommand('logout')
       ? '`crossroom logout` signs this machine out; so does revoking it on your account page.'
@@ -238,7 +245,7 @@ export function loggedInText(r: LoginResult): string {
 registerCommand({
   name: 'login',
   topic: 'workspace',
-  usage: 'crossroom login [--instance <url>]',
+  usage: 'crossroom login [--instance <url>] [--name <machine>]',
   summary: 'sign this machine in to your Crossroom account',
   order: 170,
   forms: [{ usage: 'crossroom login status [--instance <url>]', summary: 'which credential the account commands use, and as whom', order: 170 }],

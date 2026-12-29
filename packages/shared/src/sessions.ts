@@ -4,7 +4,7 @@
  */
 import { z } from 'zod';
 
-export const Harness = z.enum(['opencode', 'codex', 'claude', 'grok']);
+export const Harness = z.enum(['opencode', 'codex', 'claude', 'grok', 'muse']);
 export type Harness = z.infer<typeof Harness>;
 
 /** Where a live native session is open. */

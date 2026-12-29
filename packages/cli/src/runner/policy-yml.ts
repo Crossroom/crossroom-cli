@@ -9,7 +9,7 @@
  * checkout: { mode: worktree, ref: origin/main, allowed_refs: ["refs/pull/*\/head"] }
  * never_share: ["**\/.env*", "secrets/**", "config/prod/**"]
  * secret_scan: { enabled: true, extra_patterns: [{ name: acme-key, regex: "ACME-[A-Z0-9]{32}" }], allow_paths: ["test/fixtures/keys/**"] }
- * review: { paths: ["config/**"], kinds: [log], when_secret: hold, reviewers: team, timeout_minutes: 120 }
+ * review: { paths: ["config/**"], kinds: [log], when_secret: hold, when_outside: hold, reviewers: team, timeout_minutes: 120 }
  * budget: { messages: 30, packets: 12, minutes: 20, spend_usd: 2.00, concurrent: 3, per_hour: 10, per_day: 50 }
  * may_ask: { ask_links: true, projects: [checkout-v2], teams: [orders], orgs: [] }
  * offers: [{ name: run_tests, description: "npm test, read-only sandbox", allow: "Bash(npm test:*)" }]
@@ -162,6 +162,7 @@ export const PolicyYmlV1 = z
         paths: Globs.optional(),
         kinds: z.array(ContextKind).max(10).optional(),
         when_secret: WhenSecret.optional(),
+        when_outside: WhenSecret.optional(),
         reviewers: Reviewers.optional(),
         timeout_minutes: z.number().int().min(1).max(7 * 24 * 60).optional(),
       })
@@ -298,6 +299,7 @@ function fromV1(p: PolicyYmlV1): Omit<RepoPolicy, 'from' | 'shape'> {
             ...(p.review.paths ? { paths: p.review.paths } : {}),
             ...(p.review.kinds ? { kinds: p.review.kinds } : {}),
             ...(p.review.when_secret ? { when_secret: p.review.when_secret } : {}),
+            ...(p.review.when_outside ? { when_outside: p.review.when_outside } : {}),
             ...(p.review.timeout_minutes !== undefined ? { timeout_minutes: p.review.timeout_minutes } : {}),
           },
         }

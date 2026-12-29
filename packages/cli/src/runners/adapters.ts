@@ -5,7 +5,7 @@
  *
  * All four CLIs below were probed on this machine on 2026-09-11.
  */
-import { accessSync, chmodSync, constants, mkdirSync, writeFileSync } from 'node:fs';
+import { accessSync, chmodSync, constants, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { CliRunner } from '@parley/shared';
 
@@ -22,6 +22,11 @@ export interface TurnSpec {
    */
   mcpConfigFile?: string;
   model?: string;
+  /**
+   * An empty git repository of this seat's own (`emptyWorkspace`), for a CLI that runs what the
+   * folder it works in configures: Muse Code gets this as its workspace and `cwd` as a path to read.
+   */
+  emptyWorkspace?: string;
   systemNote: string;
   resumeId: string | null;
   extraArgs?: string[];
@@ -48,6 +53,17 @@ export function writeMcpConfigFile(file: string, mcpName: string, mcpUrl: string
  * that reads `mcpConfigFile` (Claude Code's) changes; the others take the URL as they always did.
  */
 export const withMcpConfigFile = (adapter: Adapter, file: string): Adapter => ({ ...adapter, args: (s) => adapter.args({ ...s, mcpConfigFile: file }) });
+
+/**
+ * Make `dir` an empty git repository and return it. Muse Code looks for a project's settings from
+ * its workspace up to the root of the repository around it, so a plain empty folder inside one is
+ * not enough. These three entries are all git, or a CLI looking for a root, needs to stop there.
+ */
+export function emptyWorkspace(dir: string): string {
+  for (const d of ['objects', 'refs']) mkdirSync(path.join(dir, '.git', d), { recursive: true });
+  writeFileSync(path.join(dir, '.git', 'HEAD'), 'ref: refs/heads/main\n');
+  return dir;
+}
 
 export interface ParsedLine {
   kind: 'session' | 'text' | 'tool' | 'result' | 'error' | 'other';
@@ -129,6 +145,8 @@ export interface Adapter {
   cleanup?(spec: TurnSpec): Array<{ bin: string; args: string[]; cwd?: string }>;
   args(spec: TurnSpec): string[];
   env?(spec: TurnSpec): Record<string, string>;
+  /** The CLI runs what its workspace configures, so the seat is given `TurnSpec.emptyWorkspace`. */
+  wantsEmptyWorkspace?: boolean;
   parse(line: string): ParsedLine;
   /**
    * Why a turn that did nothing failed, in a sentence the owner can act on, or null when the
@@ -425,7 +443,79 @@ export const codex: Adapter = {
   ),
 };
 
-export const ADAPTERS: Record<CliRunner, Adapter> = { claude, codex, agy, grok };
+/**
+ * Muse Code (Meta): `muse exec --json`; session id from the first event's stream, resumed with
+ * `--session-id`. Probed on 1.5.5, 2026-12-29 (SECURITY.md, the runner table).
+ */
+export const muse: Adapter = {
+  id: 'muse',
+  bin: 'muse',
+  label: 'Muse Code',
+  provider: 'muse-code',
+  wantsEmptyWorkspace: true,
+  args: (s) => [
+    'exec',
+    '--json',
+    // Muse loads MCP servers only in a trusted workspace, and trusting one also runs the hooks in
+    // its `.muse/hooks.json` and the commands in its `.mcp.json`: a probe's repository ran both. So
+    // what is trusted is an empty repository, and the seat's own folder is read by its path.
+    // Without one nothing is trusted, and the seat has no tools rather than the repository's hooks.
+    ...(s.emptyWorkspace ? ['--workspace', s.emptyWorkspace, '--trust-workspace'] : []),
+    '-c',
+    `mcpServers.${s.mcpName}=${j({ url: s.mcpUrl, mode: 'required' })}`,
+    '--approval-mode',
+    'never',
+    // Each removes its tools, from subagents too. Reading is left, and is not confined to a folder.
+    '--disable-shell',
+    '--disable-write',
+    '--disable-web-tools',
+    '--disable-request-user-input',
+    // Reminder agents send a finished turn back for more work, and foreign context is the owner's
+    // own ~/.claude rules.
+    '--disable-reminders',
+    '--no-foreign-personal-context',
+    ...(s.model ? ['--model', s.model] : []),
+    ...(s.resumeId ? ['--session-id', s.resumeId] : []),
+    ...(s.extraArgs ?? []),
+    s.resumeId
+      ? s.prompt
+      : `${s.systemNote}${s.emptyWorkspace ? `\n\nYour files are in ${s.cwd}. Your workspace is an empty folder, so search and read them by that full path.` : ''}\n\n${s.prompt}`,
+  ],
+  diagnose: signedOut(
+    /missing meta credentials|run `?muse login|not (logged|signed) in/i,
+    'Muse Code is not signed in on this machine. Run `muse login`, then restart the seat.',
+  ),
+  parse: (line) => {
+    const o = tryJson(line);
+    const p = o?.payload;
+    if (!p) return { kind: 'other' };
+    if (p.kind === 'command_accepted' && o.stream?.kind === 'session') return { kind: 'session', sessionId: o.stream.id };
+    if (p.kind === 'task_lifecycle' && p.event?.kind === 'proposed') {
+      const tool = /^tool\.(.+)$/.exec(String(p.event.task_kind ?? ''));
+      return tool ? { kind: 'tool', toolName: tool[1] } : { kind: 'other' };
+    }
+    if (p.kind === 'tool_result') {
+      const f = p.correlation_facts ?? {};
+      if (String(f.tool_name ?? '').startsWith('mcp__') && f.outcome !== 'success')
+        return { kind: 'error', text: `${f.tool_name} failed: ${String(p.text ?? 'error')}`, isError: true };
+      return { kind: 'other' };
+    }
+    // Tokens come in a line of their own just before the end; `input_tokens` counts the cached ones.
+    if (p.kind === 'run_usage') {
+      const models: any[] = Array.isArray(p.models) ? p.models : [];
+      const usage = usageOf({ tokensIn: tokens(...models.map((m) => m?.input_tokens)), tokensOut: tokens(...models.map((m) => m?.output_tokens)) });
+      return usage ? { kind: 'result', text: '', usage } : { kind: 'other' };
+    }
+    if (p.kind === 'run_terminal') {
+      const failed = p.terminal !== 'completed';
+      const text = String(p.text ?? '');
+      return { kind: 'result', text: failed ? String(p.reason ?? '') || text || `the run ended ${p.terminal}` : text, isError: failed };
+    }
+    return { kind: 'other' };
+  },
+};
+
+export const ADAPTERS: Record<CliRunner, Adapter> = { claude, codex, agy, grok, muse };
 
 function tryJson(line: string): any | null {
   const t = line.trim();
@@ -468,6 +558,22 @@ function parseClaudeLike(line: string): ParsedLine {
   return { kind: 'other' };
 }
 
+/**
+ * Muse Code's own executable beside its Windows launcher. The launcher is a `.cmd`, which Node
+ * starts only through a shell, and a shell would read the prompt as a command line.
+ */
+function museExe(dir: string): string | null {
+  try {
+    const version = readFileSync(path.join(dir, '.muse-version'), 'utf8').trim();
+    if (!/^[0-9A-Za-z][0-9A-Za-z._-]{0,60}$/.test(version)) return null;
+    const exe = path.join(dir, `muse-bin-${version}.exe`);
+    accessSync(exe, constants.X_OK);
+    return exe;
+  } catch {
+    return null;
+  }
+}
+
 /** Find an executable on PATH (Windows-aware). */
 export function resolveBin(name: string): string | null {
   const exts = process.platform === 'win32' ? ['.exe', '.cmd', '.bat', ''] : [''];
@@ -477,7 +583,7 @@ export function resolveBin(name: string): string | null {
       const full = path.join(dir, name + ext);
       try {
         accessSync(full, constants.X_OK);
-        return full;
+        return name === 'muse' && ext === '.cmd' ? museExe(dir) ?? full : full;
       } catch {
         /* keep looking */
       }

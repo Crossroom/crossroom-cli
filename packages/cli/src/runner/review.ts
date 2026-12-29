@@ -38,6 +38,7 @@ export const REPORT_BATCH = 100;
 export function holdReasonOf(rule: string): HoldReason | null {
   if (rule === 'review:path') return 'review_path';
   if (rule === 'review:kind') return 'review_kind';
+  if (rule === 'review:outside') return 'review_outside';
   if (rule.startsWith('secret:')) return 'secret';
   return null;
 }
@@ -111,7 +112,8 @@ interface HeldRow {
 function withoutReview(policy: SeatPolicy | null): SeatPolicy | null {
   const p = SeatPolicy.safeParse(policy);
   if (!p.success) return policy;
-  return { ...p.data, review: { ...p.data.review, paths: [], kinds: [] } };
+  const { whenOutside: _approved, ...review } = p.data.review;
+  return { ...p.data, review: { ...review, paths: [], kinds: [] } };
 }
 
 /**

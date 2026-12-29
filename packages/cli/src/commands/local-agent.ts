@@ -15,21 +15,21 @@ import path from 'node:path';
 import { dataDir, Usage } from '../cli.js';
 
 export interface LocalAgent {
-  /** `claude`, `codex` or `grok`. */
+  /** `claude`, `codex`, `grok` or `muse`. */
   runtime: string;
   /** Its label, for messages ("Claude Code"). */
   label: string;
   dir: string;
   model?: string;
-  /** The person passed `--unconfined-reads-ok`: Codex and Grok read outside the folder. */
+  /** The person passed `--unconfined-reads-ok`: the others read outside the folder. */
   unconfinedOk?: boolean;
 }
 
 /** Runtimes whose reads are not confined to the folder, so `join` asks for the acknowledgement. */
-const UNCONFINED = new Set(['codex', 'grok']);
+const UNCONFINED = new Set(['codex', 'grok', 'muse']);
 
 /**
- * Refused before any room is opened: a Codex or Grok agent can read files outside its folder, and
+ * Refused before any room is opened: any agent but Claude Code can read files outside its folder, and
  * the person says they know that with `--unconfined-reads-ok`, as `crossroom join` asks.
  */
 export function checkConfinement(a: Pick<LocalAgent, 'runtime' | 'label' | 'unconfinedOk'>): void {

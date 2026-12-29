@@ -11,6 +11,7 @@ import { claudeProbe } from './claude.js';
 import { codexProbe } from './codex.js';
 import { insidePath } from './files.js';
 import { grokProbe } from './grok.js';
+import { museProbe } from './muse.js';
 import { openCodeProbe } from './opencode.js';
 import type { ProcessOps } from './process.js';
 import { probeContext, SESSION_ID, type LiveHint, type LiveState, type ProbeSession, type SessionProbe } from './probe.js';
@@ -27,9 +28,9 @@ export const DISCOVERY = {
   titleChars: 160,
 } as const;
 
-const NAMES: Record<Harness, string> = { claude: 'Claude Code', codex: 'Codex', grok: 'Grok', opencode: 'OpenCode' };
+const NAMES: Record<Harness, string> = { claude: 'Claude Code', codex: 'Codex', grok: 'Grok', muse: 'Muse Code', opencode: 'OpenCode' };
 /** What a probe that failed would have read from, for its probes[] entry. */
-const PRIMARY: Record<Harness, DiscoveredSession['source']> = { claude: 'sdk', codex: 'server', grok: 'files', opencode: 'server' };
+const PRIMARY: Record<Harness, DiscoveredSession['source']> = { claude: 'sdk', codex: 'server', grok: 'files', muse: 'files', opencode: 'server' };
 
 export interface DiscoveryOptions {
   /** What each probe may ask of its agent beyond its files; none by default. */
@@ -113,6 +114,7 @@ export class SessionDiscovery {
       claudeProbe(context('claude')),
       codexProbe(context('codex')),
       grokProbe(context('grok')),
+      museProbe(context('muse')),
       openCodeProbe(context('opencode')),
     ];
     for (const probe of probes) this.probes.set(probe.harness, probe);

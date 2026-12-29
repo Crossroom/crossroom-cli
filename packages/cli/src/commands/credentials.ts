@@ -72,7 +72,12 @@ export function readCredentials(file = credentialsPath()): CredentialsFile {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw))
     throw new Usage(`${file} is not a credentials file Crossroom wrote. Move it aside, then run this again.`);
   const out: CredentialsFile = {};
-  for (const [relay, entry] of Object.entries(raw)) if (isEntry(entry)) out[relay] = { token: entry.token, accountId: entry.accountId, createdAt: entry.createdAt };
+  for (const [relay, entry] of Object.entries(raw)) {
+    if (!isEntry(entry)) continue;
+    const m = entry.machine;
+    const machine = m && typeof m.id === 'string' && typeof m.key === 'string' ? { machine: { id: m.id, key: m.key } } : {};
+    out[relay] = { token: entry.token, accountId: entry.accountId, createdAt: entry.createdAt, ...machine };
+  }
   return out;
 }
 

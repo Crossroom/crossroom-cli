@@ -19,7 +19,7 @@ import { dataDir, Usage } from '../cli.js';
 export const RESUMABLE = ['claude', 'codex', 'opencode'] as const;
 export type ResumableAgent = (typeof RESUMABLE)[number];
 
-export const AGENT_NAMES: Record<Harness, string> = { claude: 'Claude Code', codex: 'Codex', grok: 'Grok', opencode: 'OpenCode' };
+export const AGENT_NAMES: Record<Harness, string> = { claude: 'Claude Code', codex: 'Codex', grok: 'Grok', muse: 'Muse Code', opencode: 'OpenCode' };
 
 /** A session id as every harness spells one (discovery/probe.ts `SESSION_ID`): nothing that could carry a path. */
 const SESSION_ID = /^[0-9A-Za-z][0-9A-Za-z_-]{0,199}$/;
@@ -63,7 +63,7 @@ const where = (surface: string): string =>
 
 /** `claude:<id>`, `codex:<id>`, `opencode:<id>`, or a bare id looked for under each. */
 export function parseResumeSpec(spec: string): { harness?: Harness; id: string } {
-  const m = /^(claude|codex|opencode|grok):(.+)$/.exec(spec.trim());
+  const m = /^(claude|codex|opencode|grok|muse):(.+)$/.exec(spec.trim());
   const id = (m ? m[2]! : spec).trim();
   if (!SESSION_ID.test(id)) throw new Usage(`"${oneLine(spec).slice(0, 60)}" is not a session id. \`crossroom sessions\` lists them.`);
   return m ? { harness: m[1] as Harness, id } : { id };

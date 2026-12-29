@@ -113,7 +113,7 @@ export function connectRunner(o: ConnectOptions): Promise<RunnerConnection> {
 function capabilities(): RunnerCapabilities {
   return {
     os: process.platform.slice(0, 40),
-    clis: (['claude', 'codex', 'grok'] as const).map((id) => {
+    clis: (['claude', 'codex', 'grok', 'muse'] as const).map((id) => {
       const a = ADAPTERS[id];
       return { id, version: null, available: !a.hostedBlocked && !!resolveBin(a.bin), health: 'unknown' as const };
     }),

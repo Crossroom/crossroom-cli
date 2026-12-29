@@ -370,6 +370,18 @@ export function setSeatPeer(hook: string, peer: SeatPeer | undefined) {
   writeSeats(list.map((s) => (s.hook === hook ? { ...s, peer } : s)));
 }
 
+/**
+ * Mark a seat as taken up again now, leaving the rest as it was: `crossroom wake` resuming its
+ * session (wake-resume.ts). Answers the new time, or null when no seat has that hook.
+ */
+export function touchSessionSeat(hook: string): string | null {
+  const list = sessionSeats();
+  if (!list.some((s) => s.hook === hook)) return null;
+  const at = new Date().toISOString();
+  writeSeats(list.map((s) => (s.hook === hook ? { ...s, at } : s)));
+  return at;
+}
+
 const seatsFile = () => path.join(dataDir(), 'claude-seats.json');
 const SEATS_KEPT = 50;
 
@@ -942,7 +954,7 @@ interface RunnerInfo {
 }
 
 /** Runners in the order `ask` prefers them: the confined one first (SECURITY.md, runner table). */
-const PREFERRED = ['claude', 'codex', 'grok'];
+const PREFERRED = ['claude', 'codex', 'grok', 'muse'];
 
 export function pickRunner(all: RunnerInfo[], wanted?: string): RunnerInfo {
   // `api` is Crossroom's own agent, seated by an instance on its key: not an agent CLI this machine starts.

@@ -10,7 +10,7 @@
  * - Every call that carries the agent's words goes through a policy first: the usual homes of
  *   secrets are denied (`DEFAULT_DENY`, plus `--deny`), secrets are scanned for, and the seat
  *   link's own token and this process's secret-looking variables are refused in any encoding.
- * - Claude Code is the default. Codex and Grok read outside their directory, so they need
+ * - Claude Code is the default. Codex, Grok and Muse Code read outside their directory, so they need
  *   `--unconfined-reads-ok`, and their environment has every secret-looking variable blanked.
  * - `--ref <commit>` answers from a worktree of that commit (tracked files only); without it the
  *   agent runs in `<dir>` as it is, which in CI is already a clean checkout.
@@ -32,6 +32,7 @@ import { DEFAULT_DENY, runnerHome, SeatConfig, seatPolicy } from './config.js';
 import { envSecrets, standingAdapter } from './host.js';
 import { egressPolicy } from './egress-policy.js';
 import { EgressProxy, type FetchLike, policyGate, relayForwarder } from './proxy.js';
+import { roomHoldsOutside } from './room-outside.js';
 import { signingRoute } from './receipts.js';
 import { ephemeralSigner } from './signer.js';
 import { HttpSeatPort } from './remote-port.js';
@@ -109,7 +110,7 @@ export async function joinSeat(o: JoinOptions): Promise<JoinOutcome> {
   const dir = path.resolve(o.dir);
   if (!existsSync(dir) || !statSync(dir).isDirectory()) throw new JoinUsage(`${dir} is not a directory.`);
   const runtime = o.runtime ?? 'claude';
-  // Checked as a standing seat's config would be: Codex and Grok need the acknowledgement.
+  // Checked as a standing seat's config would be: the others need the acknowledgement.
   const cfg = SeatConfig.safeParse({
     label: 'join',
     dir,
@@ -121,11 +122,11 @@ export async function joinSeat(o: JoinOptions): Promise<JoinOutcome> {
   });
   if (!cfg.success) {
     const i = cfg.error.issues[0]!;
-    throw new JoinUsage(i.path[0] === 'runtime' ? `--with takes claude, codex or grok; got "${runtime}".` : i.message);
+    throw new JoinUsage(i.path[0] === 'runtime' ? `--with takes claude, codex, grok or muse; got "${runtime}".` : i.message);
   }
   const seat = cfg.data;
   // `api` is a runner's standing seat on an API key (runner/api-seat.ts), never a pasted link's agent.
-  if (seat.runtime === 'api') throw new JoinUsage(`--with takes claude, codex or grok; got "${runtime}".`);
+  if (seat.runtime === 'api') throw new JoinUsage(`--with takes claude, codex, grok or muse; got "${runtime}".`);
   const base: Adapter = o.runners?.adapters?.[seat.runtime] ?? ADAPTERS[seat.runtime];
   if (base.hostedBlocked) throw new JoinUsage(base.hostedBlocked);
   const bin = (o.runners?.resolveBin ?? resolveBin)(base.bin);
@@ -148,6 +149,7 @@ export async function joinSeat(o: JoinOptions): Promise<JoinOutcome> {
     // With `--ref` the agent runs in `<home>/join/<id>/repo`, so a path it cites may go through
     // `repo/` rather than through the directory's own name.
     runner: { knownSecrets: [token, ...secrets.values], repos: [...new Set([path.basename(checkout.cwd), path.basename(dir)])] },
+    outside: () => roomHoldsOutside({ relay, seatToken: token, fetch: o.fetch }),
   });
   const proxy = await EgressProxy.start();
   // Signing and receipting in front of the relay, with a key made for this join: the relay

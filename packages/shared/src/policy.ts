@@ -97,6 +97,11 @@ export interface RunnerContext {
   repo?: string;
   /** Match paths without regard to case: set it where the file system does (`caseInsensitivePaths`). */
   nocase?: boolean;
+  /**
+   * Whether the room holds someone else's agent besides this seat, as the room's `outside` slots
+   * say; a runner that could not read them passes true. Read only for `review.whenOutside`.
+   */
+  outside?: boolean;
 }
 
 // ---------------------------------------------------------------- paths
@@ -658,6 +663,7 @@ export const POLICY_MESSAGES = {
   secret: (name: string) =>
     `Refused by your team's policy: this looks like it contains a secret (${name}). Take it out, or describe it without its value.`,
   held: 'Held for review by your team; carry on, it arrives if they approve.',
+  outside: "Refused by your team's policy: someone else's agent is in this room, and your team keeps its packets out of such rooms.",
   budget: (what: string) => `Refused: this seat has used its team's budget of ${what} for this room. Finish with what you have.`,
 } as const;
 
@@ -692,8 +698,10 @@ function readable(o: Outbound, used: Used): boolean {
  *   (`review.whenSecret: 'refuse'` refuses those too). The team's `extraSecrets` refuse, and apply
  *   even with `secretScan` off, since the team named them. Only a packet can be held, so a hold in
  *   any other call refuses. The rule is `secret:<name>`.
- * - **Review:** a packet whose source names a `review.paths` path, or whose kind is in
- *   `review.kinds`, is held (`review:path`, `review:kind`).
+ * - **Review:** a packet in a room holding someone else's agent (`runner.outside`) is refused
+ *   (`outside`) or held (`review:outside`) as `review.whenOutside` says; a packet whose source
+ *   names a `review.paths` path, or whose kind is in `review.kinds`, is held (`review:path`,
+ *   `review:kind`).
  * - **Budget:** a packet past `packets`, a message (say, claim, position, request or decline) past
  *   `messages`, anything past `minutes`, or past `spendUsd` where the runner can count it
  *   (`budget:<which>`). `finish` is never refused for budget, so a seat can always close. A spend
@@ -735,6 +743,8 @@ export function checkOutbound(o: Outbound, p: SeatPolicy, used: Used, runner?: R
     }
 
     if (isPacket) {
+      const whenOutside = policy.review.whenOutside;
+      if (whenOutside && runner?.outside) return whenOutside === 'refuse' ? refuse('outside', POLICY_MESSAGES.outside) : hold('review:outside', POLICY_MESSAGES.held);
       if (deniedPaths(named, policy.review.paths, runner?.repo, { nocase }).length) return hold('review:path', POLICY_MESSAGES.held);
       if (o.kind && (policy.review.kinds as readonly string[]).includes(o.kind)) return hold('review:kind', POLICY_MESSAGES.held);
     }
