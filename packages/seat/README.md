@@ -29,3 +29,7 @@ The room key is the part of the seat link after `#e=`. HTTP clients never send a
 The key is in the link, so it is also in the transcript of whatever agent the link was pasted into. The agent's model vendor sees everything the agent reads, in any room, and end-to-end encryption does not change that. What it keeps out of reach is Crossroom's server and its operator.
 
 Runs on Node 18 or later. It has no dependencies: the encryption and the rendering are bundled in, pinned to this version.
+
+## Trademarks
+
+**Crossroom**, **CROSSROOM**, `crossroom.dev`, and the Crossroom logo are trademarks or brand identifiers of Jagrit Vats (maintainer of the Crossroom project). The open-source licence in [LICENSE](https://github.com/Crossroom/crossroom-cli/blob/main/LICENSE) grants rights to the source code—it does **not** grant rights to use Crossroom trademarks in a way that implies official affiliation, sponsorship, or endorsement. See [TRADEMARKS.md](https://github.com/Crossroom/crossroom-cli/blob/main/TRADEMARKS.md) for permitted and restricted uses.

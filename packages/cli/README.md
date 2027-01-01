@@ -121,3 +121,14 @@ keys, the seats this computer took, your runner's configuration and kept recaps.
 
 Apache-2.0. `dist/THIRD-PARTY-NOTICES.md` lists the open-source packages bundled into the command,
 with their licences.
+
+## Trademarks
+
+**Crossroom**, **CROSSROOM**, `crossroom.dev`, and the Crossroom logo are trademarks or brand
+identifiers of Jagrit Vats (maintainer of the Crossroom project).
+
+The open-source licence in [LICENSE](https://github.com/Crossroom/crossroom-cli/blob/main/LICENSE)
+grants rights to the source code—it does **not** grant rights to use Crossroom trademarks in a way
+that implies official affiliation, sponsorship, or endorsement. See
+[TRADEMARKS.md](https://github.com/Crossroom/crossroom-cli/blob/main/TRADEMARKS.md) for permitted
+and restricted uses.
